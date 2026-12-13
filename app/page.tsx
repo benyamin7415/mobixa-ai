@@ -319,6 +319,10 @@ function GlowCard({
       return;
     }
 
+    if (event.pointerType !== "mouse") {
+      return;
+    }
+
     const rect = element.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
@@ -520,24 +524,6 @@ const ROW_TWO: Chip[] = [
   { text: "این متن رو با صدای گرم بخون", href: "/voice", tone: "pink", icon: "🎙️" },
   { text: "تبریک تولد با صدای دلنشین", href: "/voice", tone: "pink", icon: "🎂" },
   { text: "روایت یه داستان کوتاه شبانه", href: "/voice", tone: "pink", icon: "🌙" },
-];
-
-/* =========================================================
-   STACK ORBIT (فناوری‌های واقعی پروژه)
-========================================================= */
-
-const ORBIT_CHIPS: Array<{
-  label: string;
-  ring: "a" | "b";
-  angle: number;
-  tone: "violet" | "cyan" | "pink";
-}> = [
-  { label: "Next.js", ring: "a", angle: 0, tone: "violet" },
-  { label: "Gemini", ring: "a", angle: 120, tone: "cyan" },
-  { label: "OpenRouter", ring: "a", angle: 240, tone: "pink" },
-  { label: "Deepgram", ring: "b", angle: 60, tone: "cyan" },
-  { label: "ElevenLabs", ring: "b", angle: 180, tone: "violet" },
-  { label: "Cloudflare", ring: "b", angle: 300, tone: "pink" },
 ];
 
 const STEPS = [
@@ -773,7 +759,6 @@ export default function Home() {
         <span className="hm-star s4"><SparkIcon /></span>
         <span className="hm-star s5"><SparkIcon /></span>
 
-        <div className="hm-grain" />
       </div>
 
       {/* ============ HEADER ============ */}
@@ -1061,70 +1046,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ============ MAKER ============ */}
-      <section className="hm-section hm-maker-section">
-        <div className="hm-maker hm-reveal">
-          <span className="hm-eyebrow sora">THE MAKER</span>
-
-          <p className="hm-maker-kicker hm-serif">
-            Designed &amp; built by
-          </p>
-
-          <h2 className="hm-maker-name hm-serif">
-            Benyamin
-          </h2>
-
-          <p className="hm-maker-fa">
-            هر جزئیاتِ موبیکسا، از اولین ایده تا آخرین پیکسل، با
-            وسواس و عشق ساخته شده.
-          </p>
-
-          <div className="hm-orbit" aria-label="فناوری‌هایی که موبیکسا رو کنار هم گذاشتن">
-            <div className="hm-orbit-glow" aria-hidden="true" />
-
-            <i className="hm-orbit-ring ring-a" aria-hidden="true" />
-            <i className="hm-orbit-ring ring-b" aria-hidden="true" />
-
-            {ORBIT_CHIPS.map((chip, index) => (
-              <span
-                key={chip.label}
-                className={`hm-orbit-chip ring-${chip.ring} tone-${chip.tone}`}
-                style={{ "--a": `${chip.angle}deg` } as CSSProperties}
-              >
-                <i aria-hidden="true" />
-                {chip.label}
-              </span>
-            ))}
-
-            <div className="hm-orbit-core" aria-hidden="true">
-              <svg viewBox="0 0 48 48">
-                <defs>
-                  <linearGradient id="hmCoreGrad" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#f4eeff" />
-                    <stop offset="55%" stopColor="#a98bff" />
-                    <stop offset="100%" stopColor="#35d8ff" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M11 35V13l13 15 13-15v22"
-                  fill="none"
-                  stroke="url(#hmCoreGrad)"
-                  strokeWidth="3.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-          </div>
-
-          <p className="hm-sign-caption">
-            <span className="hm-serif">Benyamin</span>
-            <i />
-            Founder &amp; Developer
-          </p>
-        </div>
-      </section>
-
       {/* ============ FOOTER ============ */}
       <footer className="hm-footer">
         <div className="hm-footer-links">
@@ -1280,6 +1201,7 @@ export default function Home() {
           height: 880px;
           margin-left: -440px;
           border-radius: 50%;
+          opacity: 0.85;
           background:
             conic-gradient(
               from 0deg,
@@ -1290,9 +1212,8 @@ export default function Home() {
               rgba(255, 180, 138, 0.28),
               rgba(109, 76, 255, 0)
             );
-          filter: blur(64px);
-          opacity: 0.85;
-          animation: hmSpinSlow 48s linear infinite;
+          -webkit-mask-image: radial-gradient(circle, #000 28%, transparent 70%);
+          mask-image: radial-gradient(circle, #000 28%, transparent 70%);
         }
 
         .hm-blob {
@@ -1377,16 +1298,7 @@ export default function Home() {
         .hm-star.s4 { top: 640px; right: 8%; width: 12px; height: 12px; animation-delay: 2.4s; }
         .hm-star.s5 { top: 1180px; left: 14%; width: 12px; height: 12px; animation-delay: 1.2s; }
 
-        .hm-grain {
-          position: absolute;
-          inset: 0;
-          opacity: 0.07;
-          mix-blend-mode: overlay;
-          background-image:
-            url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
-        }
-
-        /* =====================================================
+/* =====================================================
            HEADER
         ===================================================== */
 
@@ -1408,17 +1320,14 @@ export default function Home() {
           transition:
             background 0.35s ease,
             border-color 0.35s ease,
-            box-shadow 0.35s ease,
-            backdrop-filter 0.35s ease;
+            box-shadow 0.35s ease;
           animation: hmDrop 0.8s cubic-bezier(.2,.8,.2,1) both;
         }
 
         .hm-header.solid {
-          background: rgba(255, 255, 255, 0.62);
+          background: rgba(255, 255, 255, 0.93);
           border-color: rgba(255, 255, 255, 0.95);
           box-shadow: 0 14px 40px rgba(70, 55, 190, 0.16);
-          -webkit-backdrop-filter: blur(20px);
-          backdrop-filter: blur(20px);
         }
 
         .hm-logo {
@@ -1529,7 +1438,7 @@ export default function Home() {
         }
 
         .hm-rise {
-          animation: hmRise 0.95s cubic-bezier(.2,.8,.2,1) var(--d, 0s) both;
+          animation: hmRise 0.95s cubic-bezier(.2,.8,.2,1) var(--d, 0s) backwards;
         }
 
         .hm-hero-chip {
@@ -1542,11 +1451,9 @@ export default function Home() {
           font-weight: 700;
           color: var(--tone-ink, #4a36d6);
           --tone-ink: #4a36d6;
-          background: rgba(255, 255, 255, 0.66);
+          background: rgba(255, 255, 255, 0.9);
           border: 1px solid rgba(255, 255, 255, 0.95);
           box-shadow: 0 10px 28px rgba(100, 80, 230, 0.18);
-          -webkit-backdrop-filter: blur(14px);
-          backdrop-filter: blur(14px);
         }
 
         .hm-hero-chip-star {
@@ -1586,7 +1493,7 @@ export default function Home() {
           background-clip: text;
           color: transparent;
           animation:
-            hmRise 0.95s cubic-bezier(.2,.8,.2,1) var(--d, 0s) both,
+            hmRise 0.95s cubic-bezier(.2,.8,.2,1) var(--d, 0s) backwards,
             hmGradText 7s linear infinite;
         }
 
@@ -1928,15 +1835,13 @@ export default function Home() {
           background:
             linear-gradient(
               160deg,
-              rgba(255, 255, 255, 0.86),
-              rgba(255, 255, 255, 0.56)
+              rgba(255, 255, 255, 0.95),
+              rgba(255, 255, 255, 0.8)
             );
           border: 1px solid rgba(255, 255, 255, 0.98);
           box-shadow:
             0 26px 60px rgba(70, 55, 190, 0.16),
             inset 0 1px 0 #ffffff;
-          -webkit-backdrop-filter: blur(18px);
-          backdrop-filter: blur(18px);
           transform:
             perspective(900px)
             rotateX(var(--ry, 0deg))
@@ -2472,9 +2377,8 @@ export default function Home() {
               #3b7bff 48%,
               #ff6fb5
             );
-          background-size: 220% 220%;
+          background-size: 100% 100%;
           box-shadow: 0 34px 80px rgba(80, 60, 220, 0.4);
-          animation: hmGradient 10s ease-in-out infinite;
         }
 
         .hm-cta::before {
@@ -2603,169 +2507,6 @@ export default function Home() {
         .hm-cta-star.c3 { top: 40%; inset-inline-end: 5%; width: 10px; height: 10px; animation-delay: 2.1s; }
 
         /* =====================================================
-           MAKER
-        ===================================================== */
-
-        .hm-maker {
-          position: relative;
-          overflow: hidden;
-          padding: 50px 20px 42px;
-          border-radius: 36px;
-          text-align: center;
-          background:
-            linear-gradient(
-              160deg,
-              rgba(255, 255, 255, 0.9),
-              rgba(255, 255, 255, 0.58)
-            );
-          border: 1px solid rgba(255, 255, 255, 0.98);
-          box-shadow:
-            0 30px 80px rgba(70, 55, 190, 0.18),
-            inset 0 1px 0 #fff;
-        }
-
-        .hm-maker::before {
-          content: "";
-          position: absolute;
-          inset: 0 0 auto 0;
-          height: 60%;
-          background:
-            repeating-radial-gradient(
-              circle at 50% -30%,
-              rgba(109, 76, 255, 0.09) 0 1px,
-              transparent 1px 15px
-            );
-          -webkit-mask-image: linear-gradient(#000, transparent);
-          mask-image: linear-gradient(#000, transparent);
-          pointer-events: none;
-        }
-
-        .hm-maker > * {
-          position: relative;
-        }
-
-        .hm-maker-kicker {
-          direction: ltr;
-          margin-top: 6px;
-          font-size: clamp(22px, 5vw, 30px);
-          color: rgba(27, 23, 64, 0.62);
-        }
-
-        .hm-maker-name {
-          direction: ltr;
-          margin-top: 2px;
-          font-size: clamp(56px, 16vw, 132px);
-          line-height: 1.04;
-          padding: 0 0.16em 0.06em;
-          white-space: nowrap;
-          background:
-            linear-gradient(
-              100deg,
-              #2b2a8f,
-              #6d4cff 38%,
-              #1fc3f2 68%,
-              #ff5fae
-            );
-          background-size: 220% auto;
-          -webkit-background-clip: text;
-          background-clip: text;
-          color: transparent;
-          animation: hmGradText 8s linear infinite;
-        }
-
-        .hm-maker-fa {
-          max-width: 440px;
-          margin: 10px auto 0;
-          font-size: 14.5px;
-          line-height: 2;
-          color: var(--muted);
-        }
-
-        .hm-sign {
-          position: relative;
-          width: min(360px, 88%);
-          margin: 30px auto 0;
-        }
-
-        .hm-sign-x {
-          position: absolute;
-          left: -8px;
-          bottom: 16px;
-          font-family: Georgia, serif;
-          font-size: 22px;
-          color: rgba(27, 23, 64, 0.34);
-        }
-
-        .hm-sign-art {
-          direction: ltr;
-        }
-
-        .hm-js .hm-sign:not(.drawn) .hm-sign-art {
-          clip-path: inset(-12% 100% -12% 0);
-        }
-
-        .hm-sign.drawn .hm-sign-art {
-          animation: hmSignDraw 3.4s cubic-bezier(.5,.05,.35,1) 0.3s both;
-        }
-
-        .hm-sign-art svg {
-          display: block;
-          width: 100%;
-          height: auto;
-          overflow: visible;
-        }
-
-        .hm-sign-line {
-          display: block;
-          height: 1px;
-          margin-top: -6px;
-          background:
-            linear-gradient(
-              90deg,
-              rgba(27, 23, 64, 0.38),
-              rgba(27, 23, 64, 0.06)
-            );
-          transform-origin: left;
-        }
-
-        .hm-js .hm-sign:not(.drawn) .hm-sign-line {
-          transform: scaleX(0);
-        }
-
-        .hm-sign.drawn .hm-sign-line {
-          animation: hmLineGrow 1s cubic-bezier(.2,.8,.2,1) 0.1s both;
-        }
-
-        .hm-sign-caption {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 12px;
-          direction: ltr;
-          margin-top: 16px;
-          font-family: "Sora", sans-serif;
-          font-size: 11px;
-          font-weight: 600;
-          letter-spacing: 0.2em;
-          text-transform: uppercase;
-          color: rgba(27, 23, 64, 0.52);
-        }
-
-        .hm-sign-caption .hm-serif {
-          font-size: 19px;
-          letter-spacing: 0;
-          text-transform: none;
-          color: var(--ink);
-        }
-
-        .hm-sign-caption i {
-          width: 4px;
-          height: 4px;
-          border-radius: 50%;
-          background: #6d4cff;
-        }
-
-        /* =====================================================
            FOOTER
         ===================================================== */
 
@@ -2838,11 +2579,9 @@ export default function Home() {
           gap: 4px;
           padding: 6px;
           border-radius: 24px;
-          background: rgba(255, 255, 255, 0.74);
+          background: rgba(255, 255, 255, 0.95);
           border: 1px solid rgba(255, 255, 255, 0.98);
           box-shadow: 0 20px 54px rgba(60, 45, 170, 0.3);
-          -webkit-backdrop-filter: blur(22px);
-          backdrop-filter: blur(22px);
           opacity: 0;
           pointer-events: none;
           transform: translate(-50%, 150%);
@@ -2888,157 +2627,11 @@ export default function Home() {
         ===================================================== */
 
         /* =====================================================
-           STACK ORBIT (جای امضا)
-        ===================================================== */
-
-        .hm-orbit {
-          position: relative;
-          width: min(340px, 90%);
-          height: 330px;
-          margin: 30px auto 0;
-          display: grid;
-          place-items: center;
-        }
-
-        .hm-orbit-glow {
-          position: absolute;
-          width: 70%;
-          height: 70%;
-          border-radius: 50%;
-          background:
-            radial-gradient(
-              circle,
-              rgba(124, 92, 255, 0.34),
-              rgba(31, 195, 242, 0.12) 55%,
-              transparent 72%
-            );
-          filter: blur(14px);
-          animation: hmPulseBadge 5s ease-in-out infinite;
-        }
-
-        .hm-orbit-ring {
-          position: absolute;
-          border-radius: 50%;
-          border: 1.5px dashed rgba(109, 76, 255, 0.28);
-        }
-
-        .hm-orbit-ring.ring-a {
-          width: 62%;
-          height: 62%;
-          animation: hmSpinSlow 40s linear infinite;
-        }
-
-        .hm-orbit-ring.ring-b {
-          width: 92%;
-          height: 92%;
-          border-color: rgba(31, 195, 242, 0.3);
-          animation: hmSpinSlow 60s linear infinite reverse;
-        }
-
-        .hm-orbit-chip {
-          --R: 0px;
-          position: absolute;
-          left: 50%;
-          top: 50%;
-          display: inline-flex;
-          align-items: center;
-          gap: 7px;
-          padding: 6px 12px;
-          border-radius: 999px;
-          font-size: 12px;
-          font-weight: 800;
-          letter-spacing: 0.02em;
-          white-space: nowrap;
-          color: var(--tone-ink);
-          background: rgba(255, 255, 255, 0.86);
-          border: 1px solid rgba(255, 255, 255, 0.98);
-          box-shadow: 0 10px 24px rgba(80, 60, 200, 0.2);
-          font-family: "Sora", sans-serif;
-        }
-
-        .hm-orbit-chip.ring-a {
-          --R: 112px;
-          transform: translate(-50%, -50%) rotate(var(--a)) translateY(calc(var(--R) * -1)) rotate(calc(var(--a) * -1));
-          animation: hmOrbitA 26s linear infinite;
-        }
-
-        .hm-orbit-chip.ring-b {
-          --R: 146px;
-          transform: translate(-50%, -50%) rotate(var(--a)) translateY(calc(var(--R) * -1)) rotate(calc(var(--a) * -1));
-          animation: hmOrbitB 42s linear infinite;
-        }
-
-        .hm-orbit-chip i {
-          width: 7px;
-          height: 7px;
-          border-radius: 50%;
-          background: var(--tone);
-          box-shadow: 0 0 8px var(--tone);
-        }
-
-        .hm-orbit-core {
-          position: relative;
-          display: grid;
-          place-items: center;
-          width: 96px;
-          height: 96px;
-          border-radius: 50%;
-          background:
-            radial-gradient(
-              circle at 34% 24%,
-              rgba(140, 110, 255, 0.4),
-              rgba(12, 11, 34, 0.95) 68%
-            );
-          border: 1px solid rgba(255, 255, 255, 0.9);
-          box-shadow:
-            0 18px 40px rgba(60, 40, 180, 0.35),
-            inset 0 0 24px rgba(120, 90, 255, 0.3);
-          animation: hmFloat 6s ease-in-out infinite;
-        }
-
-        .hm-orbit-core svg {
-          width: 44px;
-          height: 44px;
-          filter: drop-shadow(0 0 8px rgba(150, 120, 255, 0.7));
-        }
-
-        @media (max-width: 520px) {
-          .hm-orbit-chip.ring-a {
-            --R: 96px;
-          }
-
-          .hm-orbit-chip.ring-b {
-            --R: 118px;
-          }
-        }
-
-        @keyframes hmOrbitA {
-          from {
-            transform: translate(-50%, -50%) rotate(calc(var(--a) + 0deg)) translateY(calc(var(--R) * -1)) rotate(calc(var(--a) * -1 - 0deg));
-          }
-
-          to {
-            transform: translate(-50%, -50%) rotate(calc(var(--a) + 360deg)) translateY(calc(var(--R) * -1)) rotate(calc((var(--a) + 360deg) * -1));
-          }
-        }
-
-        @keyframes hmOrbitB {
-          from {
-            transform: translate(-50%, -50%) rotate(calc(var(--a) + 0deg)) translateY(calc(var(--R) * -1)) rotate(calc(var(--a) * -1 - 0deg));
-          }
-
-          to {
-            transform: translate(-50%, -50%) rotate(calc(var(--a) - 360deg)) translateY(calc(var(--R) * -1)) rotate(calc((var(--a) - 360deg) * -1));
-          }
-        }
-
-        /* =====================================================
            PERFORMANCE (بدون تغییر ظاهری)
            - بخش‌های پایین صفحه فقط وقتی نزدیک نمایش‌اند رندر می‌شوند
            - لایه‌های متحرک جدا (GPU) می‌شوند
         ===================================================== */
 
-        .hm-aurora,
         .hm-prompt-glow,
         .hm-float {
           will-change: transform;
@@ -3106,17 +2699,6 @@ export default function Home() {
 
           to {
             background-position: 220% 50%;
-          }
-        }
-
-        @keyframes hmGradient {
-          0%,
-          100% {
-            background-position: 0% 50%;
-          }
-
-          50% {
-            background-position: 100% 50%;
           }
         }
 
@@ -3299,35 +2881,7 @@ export default function Home() {
           }
         }
 
-        @keyframes hmSignDraw {
-          0% {
-            clip-path: inset(-12% 100% -12% 0);
-          }
-
-          26% {
-            clip-path: inset(-12% 79% -12% 0);
-          }
-
-          62% {
-            clip-path: inset(-12% 47% -12% 0);
-          }
-
-          100% {
-            clip-path: inset(-12% -2% -12% 0);
-          }
-        }
-
-        @keyframes hmLineGrow {
-          from {
-            transform: scaleX(0);
-          }
-
-          to {
-            transform: scaleX(1);
-          }
-        }
-
-        /* =====================================================
+/* =====================================================
            RESPONSIVE
         ===================================================== */
 
@@ -3442,14 +2996,6 @@ export default function Home() {
 
           .hm-js .hm-reveal {
             opacity: 1;
-            transform: none;
-          }
-
-          .hm-js .hm-sign:not(.drawn) .hm-sign-art {
-            clip-path: none;
-          }
-
-          .hm-js .hm-sign:not(.drawn) .hm-sign-line {
             transform: none;
           }
         }
