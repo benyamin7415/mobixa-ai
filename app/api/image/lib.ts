@@ -9,7 +9,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 export const MAX_PROMPT = 2048;
 export const MAX_EDIT_BYTES = 5 * 1024 * 1024;
 
-export const TEXT_MODEL = "@cf/meta/llama-3.1-8b-instruct";
+export const TEXT_MODEL = "@cf/google/gemma-4-26b-a4b-it";
 export const IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
 export const EDIT_MODEL = "@cf/runwayml/stable-diffusion-v1-5-img2img";
 
@@ -88,11 +88,14 @@ export async function toEnglish(ai: any, text: string): Promise<string> {
       },
       { role: "user", content: text },
     ],
-    max_tokens: 220,
+    max_completion_tokens: 300,
     temperature: 0.2,
   });
 
-  const out = typeof result?.response === "string" ? result.response.trim() : "";
+  const raw = result?.choices?.[0]?.message?.content ?? result?.response ?? "";
+  const out = String(raw)
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .trim();
   if (!out) {
     throw new Error("ترجمه‌ی توضیح فارسی انجام نشد. دوباره امتحان کن.");
   }
