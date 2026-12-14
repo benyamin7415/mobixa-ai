@@ -8,18 +8,17 @@ import { useRouter } from "next/navigation";
 ============================================================
 MOBIXA — IMAGE LAB  (app/image/page.tsx)
 ============================================================
-سه حالت: ساخت تصویر | ویرایش تصویر | ویرایش ویدیو
+دو حالت: ساخت تصویر | ویرایش تصویر
 
 - ساخت تصویر: POST /api/image  body: { prompt }  →  { success, image, error }
   (دقیقاً همان قرارداد قبلی)
 - ویرایش تصویر: POST /api/image/edit  multipart: image + prompt  →  { success, image, error }
   (این مسیر هنوز در بک‌اند وجود ندارد؛ تا آن موقع پیام خطای روشن نشان داده می‌شود)
-- ویرایش ویدیو: کاملاً در مرورگر (پیش‌نمایش، برش، سرعت). خروجی گرفتن فعلاً غیرفعال است.
 - تصاویر ساخته‌شده روی همین دستگاه (IndexedDB) ذخیره می‌شوند.
 ============================================================
 */
 
-type Mode = "create" | "edit" | "video";
+type Mode = "create" | "edit";
 
 type StyleOption = {
   id: string;
@@ -51,7 +50,6 @@ const FONT_HREF =
 const MODES: { id: Mode; label: string }[] = [
   { id: "create", label: "ساخت تصویر" },
   { id: "edit", label: "ویرایش تصویر" },
-  { id: "video", label: "ویرایش ویدیو" },
 ];
 
 const STYLES: StyleOption[] = [
@@ -83,8 +81,6 @@ const STAGES = [
   "جزئیات رو اضافه می‌کنم",
   "لمس نهایی",
 ];
-
-const SPEEDS = [0.5, 1, 1.5, 2];
 
 /* =========================================================
    HELPERS
@@ -212,12 +208,6 @@ const IconMic = () => (
     <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M9 20.5h6" />
   </Icon>
 );
-const IconVideo = () => (
-  <Icon>
-    <rect x="3.5" y="6" width="12" height="12" rx="3.5" />
-    <path d="m15.5 10.5 5-3v9l-5-3" />
-  </Icon>
-);
 const IconWand = () => (
   <Icon>
     <path d="M4 20 15 9M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1 1-2zM19 12l.6 1.4 1.4.6-1.4.6L19 16l-.6-1.4L17 14l1.4-.6z" />
@@ -253,15 +243,6 @@ export default function ImageLab() {
   const [editLoading, setEditLoading] = useState(false);
   const [editResult, setEditResult] = useState<string | null>(null);
   const [editError, setEditError] = useState("");
-
-  /* ---- ویرایش ویدیو ---- */
-  const [vidFile, setVidFile] = useState<File | null>(null);
-  const [vidUrl, setVidUrl] = useState("");
-  const [duration, setDuration] = useState(0);
-  const [current, setCurrent] = useState(0);
-  const [trim, setTrim] = useState<[number, number]>([0, 0]);
-  const [speed, setSpeed] = useState(1);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const controllerRef = useRef<AbortController | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -300,13 +281,7 @@ export default function ImageLab() {
     };
   }, [saved]);
 
-  /* آدرس موقت ویدیو و عکس ورودی را آزاد کن */
-  useEffect(() => {
-    return () => {
-      if (vidUrl) URL.revokeObjectURL(vidUrl);
-    };
-  }, [vidUrl]);
-
+  /* آدرس موقت عکس ورودی را آزاد کن */
   useEffect(() => {
     return () => {
       if (srcPreview) URL.revokeObjectURL(srcPreview);
@@ -325,11 +300,6 @@ export default function ImageLab() {
     }, 300);
     return () => window.clearInterval(id);
   }, [loading]);
-
-  /* سرعت پخش ویدیو */
-  useEffect(() => {
-    if (videoRef.current) videoRef.current.playbackRate = speed;
-  }, [speed, vidUrl]);
 
   /* بستن نمای بزرگ با Escape */
   useEffect(() => {
@@ -502,34 +472,6 @@ export default function ImageLab() {
     }
   }
 
-  /* ---------- ویرایش ویدیو ---------- */
-
-  function pickVideo(file: File | undefined) {
-    if (!file) return;
-    setVidFile(file);
-    setVidUrl(URL.createObjectURL(file));
-    setDuration(0);
-    setTrim([0, 0]);
-    setCurrent(0);
-  }
-
-  function onVideoMeta() {
-    const d = videoRef.current?.duration ?? 0;
-    if (!Number.isFinite(d) || d <= 0) return;
-    setDuration(d);
-    setTrim([0, d]);
-  }
-
-  function onVideoTime() {
-    const v = videoRef.current;
-    if (!v) return;
-    setCurrent(v.currentTime);
-    const [s, e] = trim;
-    if (e > s && (v.currentTime >= e || v.currentTime < s)) {
-      v.currentTime = s;
-    }
-  }
-
   /* =========================================================
      DERIVED
   ========================================================= */
@@ -537,7 +479,6 @@ export default function ImageLab() {
   const ratio = Math.min(1, prompt.length / MAX_LEN);
   const stageText = STAGES[Math.min(STAGES.length - 1, Math.floor(elapsed / 4.5))];
   const progress = Math.min(94, 100 * (1 - Math.exp(-elapsed / 13)));
-  const trimLen = Math.max(0, trim[1] - trim[0]);
 
   /* =========================================================
      UI
@@ -602,7 +543,7 @@ export default function ImageLab() {
                   maxLength={MAX_LEN}
                   disabled={loading}
                   rows={4}
-                  placeholder="مثلاً: یک گربه‌ی فضانورد کنار ایستگاه فضایی…"
+                  placeholder="ایده‌ات رو اینجا بنویس…"
                   aria-label="ایده‌ی تصویر"
                   dir="auto"
                 />
@@ -729,7 +670,7 @@ export default function ImageLab() {
                   maxLength={MAX_LEN}
                   disabled={editLoading || !srcFile}
                   rows={3}
-                  placeholder="مثلاً: پس‌زمینه رو به ساحل غروب تبدیل کن"
+                  placeholder="بنویس چی باید تغییر کنه…"
                   aria-label="دستور ویرایش"
                   dir="auto"
                 />
@@ -756,112 +697,6 @@ export default function ImageLab() {
                     </button>
                   </div>
                 </div>
-              )}
-            </section>
-          )}
-
-          {/* ================= EDIT VIDEO ================= */}
-          {mode === "video" && (
-            <section className="ix-card">
-              <div className="ix-title">
-                <h1>ویدیو رو ویرایش کن</h1>
-                <p>بخش موردنظرت رو انتخاب کن و سرعت پخش رو تنظیم کن.</p>
-              </div>
-
-              {!vidUrl ? (
-                <label className="ix-drop">
-                  <span className="ix-drop-empty">
-                    <IconVideo />
-                    <b>انتخاب ویدیو</b>
-                    <small>MP4 یا MOV</small>
-                  </span>
-                  <input
-                    type="file"
-                    accept="video/*"
-                    onChange={(e) => pickVideo(e.target.files?.[0])}
-                  />
-                </label>
-              ) : (
-                <>
-                  <div className="ix-video">
-                    <video
-                      ref={videoRef}
-                      src={vidUrl}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      onLoadedMetadata={onVideoMeta}
-                      onTimeUpdate={onVideoTime}
-                    />
-                  </div>
-
-                  <div className="ix-meta">
-                    <span dir="ltr">{fmtTime(current)} / {fmtTime(duration)}</span>
-                    <span>بخش انتخابی: {fmtTime(trimLen)}</span>
-                  </div>
-
-                  <div className="ix-trim">
-                    <label>
-                      <span>شروع</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={duration || 0}
-                        step={0.1}
-                        value={trim[0]}
-                        disabled={!duration}
-                        onChange={(e) => {
-                          const v = Math.min(Number(e.target.value), trim[1] - 0.2);
-                          setTrim([Math.max(0, v), trim[1]]);
-                        }}
-                      />
-                      <b dir="ltr">{fmtTime(trim[0])}</b>
-                    </label>
-                    <label>
-                      <span>پایان</span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={duration || 0}
-                        step={0.1}
-                        value={trim[1]}
-                        disabled={!duration}
-                        onChange={(e) => {
-                          const v = Math.max(Number(e.target.value), trim[0] + 0.2);
-                          setTrim([trim[0], Math.min(duration, v)]);
-                        }}
-                      />
-                      <b dir="ltr">{fmtTime(trim[1])}</b>
-                    </label>
-                  </div>
-
-                  <div className="ix-label">سرعت پخش</div>
-                  <div className="ix-row">
-                    {SPEEDS.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        className={`ix-chip${speed === s ? " on" : ""}`}
-                        onClick={() => setSpeed(s)}
-                      >
-                        {toFa(s)}×
-                      </button>
-                    ))}
-                  </div>
-
-                  <button type="button" className="ix-primary" disabled>
-                    <span>ذخیره‌ی ویدیو (به‌زودی)</span>
-                  </button>
-                  <p className="ix-note">
-                    پیش‌نمایش و برش همین‌جا کار می‌کند. خروجی گرفتن ویدیو به پردازش روی سرور نیاز دارد.
-                  </p>
-
-                  <label className="ix-link">
-                    <IconVideo />
-                    <span>انتخاب ویدیوی دیگر</span>
-                    <input type="file" accept="video/*" onChange={(e) => pickVideo(e.target.files?.[0])} />
-                  </label>
-                </>
               )}
             </section>
           )}
@@ -1237,15 +1072,6 @@ export default function ImageLab() {
           cursor: pointer;
         }
         .ix-link svg { width: 17px; height: 17px; }
-
-        /* ---- video ---- */
-        .ix-video { border-radius: 20px; overflow: hidden; background: #000; }
-        .ix-video video { display: block; width: 100%; max-height: 420px; }
-        .ix-meta { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
-        .ix-trim { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
-        .ix-trim label { display: grid; grid-template-columns: 44px 1fr 56px; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 800; }
-        .ix-trim b { font-size: 12px; text-align: end; font-variant-numeric: tabular-nums; }
-        .ix-trim input[type="range"] { width: 100%; accent-color: #6d4cff; }
 
         /* ---- gallery ---- */
         .ix-sec-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
