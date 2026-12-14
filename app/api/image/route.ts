@@ -1,122 +1,74 @@
 import { NextRequest } from "next/server";
-import { getCloudflareContext } from "@opennextjs/cloudflare";
+import {
+  BOOSTER_PHRASES,
+  IMAGE_MODEL,
+  MAX_PROMPT,
+  STYLE_PHRASES,
+  buildPrompt,
+  errorMessage,
+  getAI,
+  has,
+  jsonResponse,
+  toEnglish,
+} from "./lib";
 
+/*
+  POST /api/image
+  body: { prompt: string, style?: string, boosters?: string[] }
+  جواب: { success, image, error }
+*/
 export async function POST(request: NextRequest) {
   try {
-    const { prompt } = await request.json();
+    const body = await request.json().catch(() => null);
 
-    if (!prompt || typeof prompt !== "string") {
-      return new Response(
-        JSON.stringify({
-          error: "لطفاً توضیح تصویر را وارد کنید.",
-        }),
-        {
-          status: 400,
-          headers: {
-            "Content-Type": "application/json",
-          },
-        }
-      );
+    const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : "";
+
+    if (!prompt) {
+      return jsonResponse({ success: false, error: "لطفاً توضیح تصویر را وارد کنید." }, 400);
     }
 
-    if (prompt.length > 2048) {
-      return new Response(
-        JSON.stringify({
-          error: "متن درخواست تصویر بیش از حد طولانی است.",
-        }),
-        {
-          status: 400,
-          headers: {
-            "Content-Type": "application/json",
-          },
-        }
-      );
+    if (prompt.length > MAX_PROMPT) {
+      return jsonResponse({ success: false, error: "متن درخواست تصویر بیش از حد طولانی است." }, 400);
     }
 
-    const { env } = getCloudflareContext();
+    const styleId = has(STYLE_PHRASES, body?.style) ? body.style : "none";
 
-    const ai = (env as any).AI;
+    const boosters: string[] = Array.isArray(body?.boosters)
+      ? body.boosters.filter((b: unknown) => has(BOOSTER_PHRASES, b)).slice(0, 8)
+      : [];
+
+    const ai = getAI();
 
     if (!ai) {
-      return new Response(
-        JSON.stringify({
-          error: "Workers AI به پروژه متصل نیست.",
-        }),
-        {
-          status: 500,
-          headers: {
-            "Content-Type": "application/json",
-          },
-        }
-      );
+      return jsonResponse({ success: false, error: "Workers AI به پروژه متصل نیست." }, 500);
     }
 
     console.log("IMAGE_REQUEST_START");
 
-    const result = await ai.run(
-      "@cf/black-forest-labs/flux-1-schnell",
-      {
-        prompt: prompt.trim(),
-        steps: 4,
-      }
-    );
+    const english = await toEnglish(ai, prompt);
+    const finalPrompt = buildPrompt(english, styleId, boosters);
+
+    const result = await ai.run(IMAGE_MODEL, {
+      prompt: finalPrompt,
+      steps: 4,
+    });
 
     console.log("IMAGE_REQUEST_SUCCESS");
 
     if (!result?.image) {
-      return new Response(
-        JSON.stringify({
-          error: "Workers AI اجرا شد اما تصویر برنگرداند.",
-          debug: result,
-        }),
-        {
-          status: 500,
-          headers: {
-            "Content-Type": "application/json",
-          },
-        }
-      );
+      return jsonResponse({ success: false, error: "Workers AI اجرا شد اما تصویر برنگرداند." }, 500);
     }
 
-    return new Response(
-      JSON.stringify({
-        success: true,
-        image: `data:image/jpeg;base64,${result.image}`,
-      }),
-      {
-        status: 200,
-        headers: {
-          "Content-Type": "application/json",
-          "Cache-Control": "no-store",
-        },
-      }
-    );
+    return jsonResponse({
+      success: true,
+      image: `data:image/jpeg;base64,${result.image}`,
+    });
   } catch (error: any) {
     console.error("IMAGE_GENERATION_ERROR", error);
 
-    let errorMessage = "خطای نامشخص در Workers AI";
-
-    try {
-      if (error?.message) {
-        errorMessage = error.message;
-      } else if (typeof error === "string") {
-        errorMessage = error;
-      } else {
-        errorMessage = JSON.stringify(error);
-      }
-    } catch {}
-
-    return new Response(
-      JSON.stringify({
-        error: errorMessage,
-        type: error?.name || "UnknownError",
-      }),
-      {
-        status: 500,
-        headers: {
-          "Content-Type": "application/json",
-        },
-      }
+    return jsonResponse(
+      { success: false, error: errorMessage(error), type: error?.name || "UnknownError" },
+      500
     );
   }
 }
