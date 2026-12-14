@@ -1,31 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 /*
 ============================================================
-MOBIXA — IMAGE LAB (صفحه‌ی ساخت تصویر)
+MOBIXA — IMAGE LAB  (app/image/page.tsx)
 ============================================================
+سه حالت: ساخت تصویر | ویرایش تصویر | ویرایش ویدیو
 
-مسیر فایل در گیت‌هاب:
-app/image/page.tsx
-
-فقط ظاهر و تجربه‌ی کاربری عوض شده.
-اتصال به API دقیقاً مثل قبل است:
-
-POST /api/image
-body: { prompt }
-جواب: { success, image, error }
+- ساخت تصویر: POST /api/image  body: { prompt }  →  { success, image, error }
+  (دقیقاً همان قرارداد قبلی)
+- ویرایش تصویر: POST /api/image/edit  multipart: image + prompt  →  { success, image, error }
+  (این مسیر هنوز در بک‌اند وجود ندارد؛ تا آن موقع پیام خطای روشن نشان داده می‌شود)
+- ویرایش ویدیو: کاملاً در مرورگر (پیش‌نمایش، برش، سرعت). خروجی گرفتن فعلاً غیرفعال است.
+- تصاویر ساخته‌شده روی همین دستگاه (IndexedDB) ذخیره می‌شوند.
+============================================================
 */
 
-type HistoryItem = {
-  id: number;
-  url: string;
-  prompt: string;
-  style: string;
-};
+type Mode = "create" | "edit" | "video";
 
 type StyleOption = {
   id: string;
@@ -34,12 +28,13 @@ type StyleOption = {
   phrase: string;
 };
 
-type IdeaOption = {
-  icon: string;
-  title: string;
+type Saved = {
+  id: string;
   prompt: string;
-  from: string;
-  to: string;
+  style: string;
+  createdAt: number;
+  blob: Blob | null;
+  url: string;
 };
 
 /* =========================================================
@@ -47,72 +42,29 @@ type IdeaOption = {
 ========================================================= */
 
 const MAX_LEN = 2048;
+const MAX_SAVED = 60;
+const DB_NAME = "mobixa-image-lab";
+const STORE = "images";
+const FONT_HREF =
+  "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css";
+
+const MODES: { id: Mode; label: string }[] = [
+  { id: "create", label: "ساخت تصویر" },
+  { id: "edit", label: "ویرایش تصویر" },
+  { id: "video", label: "ویرایش ویدیو" },
+];
 
 const STYLES: StyleOption[] = [
   { id: "none", label: "بدون سبک", icon: "✦", phrase: "" },
-  {
-    id: "cinematic",
-    label: "سینمایی",
-    icon: "🎬",
-    phrase:
-      "cinematic film still, dramatic lighting, shallow depth of field, ultra detailed",
-  },
-  {
-    id: "anime",
-    label: "انیمه",
-    icon: "🌸",
-    phrase:
-      "anime style, vibrant colors, clean line art, studio quality illustration",
-  },
-  {
-    id: "3d",
-    label: "سه‌بعدی",
-    icon: "🧊",
-    phrase:
-      "3D render, soft studio lighting, smooth materials, highly detailed",
-  },
-  {
-    id: "fantasy",
-    label: "فانتزی",
-    icon: "🐉",
-    phrase:
-      "epic fantasy art, magical atmosphere, intricate details, painterly",
-  },
-  {
-    id: "photo",
-    label: "واقع‌گرایانه",
-    icon: "📷",
-    phrase:
-      "photorealistic, DSLR photo, natural lighting, sharp focus, 85mm lens",
-  },
-  {
-    id: "watercolor",
-    label: "آبرنگ",
-    icon: "🎨",
-    phrase:
-      "watercolor painting, soft washes, delicate textures, paper grain",
-  },
-  {
-    id: "cyberpunk",
-    label: "سایبرپانک",
-    icon: "🌃",
-    phrase:
-      "cyberpunk, neon lights, rainy night city, futuristic, high contrast",
-  },
-  {
-    id: "minimal",
-    label: "مینیمال",
-    icon: "◻️",
-    phrase:
-      "minimalist design, clean composition, soft pastel colors, lots of negative space",
-  },
-  {
-    id: "oil",
-    label: "رنگ روغن",
-    icon: "🖼️",
-    phrase:
-      "oil painting, rich brush strokes, classical composition, museum quality",
-  },
+  { id: "cinematic", label: "سینمایی", icon: "🎬", phrase: "cinematic film still, dramatic lighting, shallow depth of field, ultra detailed" },
+  { id: "anime", label: "انیمه", icon: "🌸", phrase: "anime style, vibrant colors, clean line art, studio quality illustration" },
+  { id: "3d", label: "سه‌بعدی", icon: "🧊", phrase: "3D render, soft studio lighting, smooth materials, highly detailed" },
+  { id: "fantasy", label: "فانتزی", icon: "🐉", phrase: "epic fantasy art, magical atmosphere, intricate details, painterly" },
+  { id: "photo", label: "واقع‌گرایانه", icon: "📷", phrase: "photorealistic, DSLR photo, natural lighting, sharp focus, 85mm lens" },
+  { id: "watercolor", label: "آبرنگ", icon: "🎨", phrase: "watercolor painting, soft washes, delicate textures, paper grain" },
+  { id: "cyberpunk", label: "سایبرپانک", icon: "🌃", phrase: "cyberpunk, neon lights, rainy night city, futuristic, high contrast" },
+  { id: "minimal", label: "مینیمال", icon: "◻️", phrase: "minimalist design, clean composition, soft pastel colors, lots of negative space" },
+  { id: "oil", label: "رنگ روغن", icon: "🖼️", phrase: "oil painting, rich brush strokes, classical composition, museum quality" },
 ];
 
 const BOOSTERS = [
@@ -122,120 +74,96 @@ const BOOSTERS = [
   "پس‌زمینه‌ی تار",
   "کیفیت ۴K",
   "نور طلایی غروب",
-  "زاویه‌ی از پایین",
-  "فضای رویایی",
-];
-
-const IDEAS: IdeaOption[] = [
-  {
-    icon: "🌆",
-    title: "شهر آینده‌نگر",
-    prompt:
-      "یک شهر آینده‌نگر شبانه با برج‌های شیشه‌ای و ماشین‌های پرنده، نورهای نئون بنفش و آبی، بارون ملایم",
-    from: "#7852f5",
-    to: "#28b0ff",
-  },
-  {
-    icon: "🐉",
-    title: "اژدهای فانتزی",
-    prompt:
-      "یک اژدهای باشکوه روی قله‌ی کوه‌های برفی هنگام غروب، بال‌های درخشان و نور طلایی",
-    from: "#ff7a59",
-    to: "#c25bff",
-  },
-  {
-    icon: "🕌",
-    title: "معماری ایرانی",
-    prompt:
-      "گنبد و ایوان یک مسجد ایرانی با کاشی‌کاری فیروزه‌ای، نور صبح‌گاهی، عکاسی معماری",
-    from: "#18c3b5",
-    to: "#4a7bff",
-  },
-  {
-    icon: "🐱",
-    title: "گربه‌ی فضانورد",
-    prompt:
-      "یک گربه‌ی کوچولوی بامزه با لباس فضانوردی که کنار ایستگاه فضایی شناوره و زمین پشت سرشه",
-    from: "#ff78c4",
-    to: "#7852f5",
-  },
-  {
-    icon: "🌲",
-    title: "جنگل جادویی",
-    prompt:
-      "جنگلی جادویی با درخت‌های غول‌پیکر، کرم‌های شب‌تاب و مه‌ی آبی، حال‌وهوای رویایی",
-    from: "#2bd49a",
-    to: "#2a7bff",
-  },
-  {
-    icon: "☕",
-    title: "کافه‌ی دنج",
-    prompt:
-      "یک کافه‌ی دنج در یک روز بارونی با پنجره‌ی بخارگرفته، فنجان قهوه‌ی داغ و نور گرم",
-    from: "#ffb067",
-    to: "#ff6f91",
-  },
-  {
-    icon: "🤖",
-    title: "ربات مهربون",
-    prompt:
-      "یک ربات کوچک و مهربان که توی یک گلخانه‌ی آینده‌نگر داره گلدون آبیاری می‌کنه",
-    from: "#5ea8ff",
-    to: "#b06bff",
-  },
-  {
-    icon: "🏔️",
-    title: "قله‌ی رویایی",
-    prompt:
-      "طلوع خورشید بالای دریای ابر در کوهستان، رنگ‌های صورتی و نارنجی، منظره‌ی پانوراما",
-    from: "#ff8fb1",
-    to: "#ffbe5c",
-  },
-];
-
-const PLACEHOLDER_HINTS = [
-  "یه گربه‌ی فضانورد کنار ایستگاه فضایی...",
-  "شهری در آینده با ماشین‌های پرنده...",
-  "جنگلی جادویی با کرم‌های شب‌تاب...",
-  "یه کافه‌ی دنج توی یه روز بارونی...",
-  "اژدهایی روی قله‌ی کوه‌های برفی...",
 ];
 
 const STAGES = [
-  "دارم ایده‌ات رو درک می‌کنم",
+  "ایده‌ات رو درک می‌کنم",
   "رنگ‌ها رو انتخاب می‌کنم",
   "نور و سایه رو می‌چینم",
   "جزئیات رو اضافه می‌کنم",
-  "دارم لمس نهایی رو می‌زنم",
+  "لمس نهایی",
 ];
 
-const SPARKS = Array.from({ length: 14 }, (_, i) => ({
-  angle: (i / 14) * 360 + (i % 2) * 12,
-  dist: 90 + ((i * 29) % 70),
-  size: 6 + ((i * 7) % 7),
-  delay: (i % 5) * 0.03,
-}));
+const SPEEDS = [0.5, 1, 1.5, 2];
 
-function toFaDigits(value: string | number) {
+/* =========================================================
+   HELPERS
+========================================================= */
+
+function toFa(value: string | number) {
   const digits = "۰۱۲۳۴۵۶۷۸۹";
-
   return String(value).replace(/\d/g, (d) => digits[Number(d)]);
 }
 
-/*
-  سبک انتخاب‌شده به انتهای ایده‌ی کاربر اضافه می‌شود
-  (فرمت درخواست به API همان قبلی است: فقط prompt)
-*/
+function fmtTime(sec: number) {
+  const s = Math.max(0, Math.floor(sec));
+  const m = Math.floor(s / 60);
+  const r = String(s % 60).padStart(2, "0");
+  return toFa(`${m}:${r}`);
+}
+
+/* سبک انتخاب‌شده به انتهای ایده اضافه می‌شود (فرمت درخواست همان قبلی است) */
 function buildFinalPrompt(text: string, styleId: string): string {
   const style = STYLES.find((item) => item.id === styleId);
-
   if (!style || !style.phrase) {
     return text.slice(0, MAX_LEN);
   }
-
   const suffix = `. Style: ${style.phrase}`;
-
   return `${text.slice(0, MAX_LEN - suffix.length)}${suffix}`;
+}
+
+function newId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/* ---------- IndexedDB (ذخیره‌ی تصاویر روی همین دستگاه) ---------- */
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore(STORE, { keyPath: "id" });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function dbAll(): Promise<Saved[]> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
+    req.onsuccess = () => {
+      db.close();
+      const list = (req.result as Saved[]).sort((a, b) => b.createdAt - a.createdAt);
+      resolve(list);
+    };
+    req.onerror = () => {
+      db.close();
+      reject(req.error);
+    };
+  });
+}
+
+async function dbWrite(run: (store: IDBObjectStore) => void): Promise<void> {
+  const db = await openDb();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    run(tx.objectStore(STORE));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+async function srcToBlob(src: string): Promise<Blob | null> {
+  try {
+    const res = await fetch(src);
+    if (!res.ok) return null;
+    return await res.blob();
+  } catch {
+    return null;
+  }
 }
 
 /* =========================================================
@@ -252,283 +180,180 @@ const svgProps = {
   "aria-hidden": true,
 };
 
-function IconBack() {
-  return (
-    <svg {...svgProps}>
-      <path d="M9 6l6 6-6 6" />
-    </svg>
-  );
+function Icon({ children }: { children: ReactNode }) {
+  return <svg {...svgProps}>{children}</svg>;
 }
 
-function IconSpark() {
-  return (
-    <svg {...svgProps}>
-      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
-      <path d="M19 16l.7 1.8L21.5 18.5l-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7L19 16z" />
-    </svg>
-  );
-}
-
-function IconDice() {
-  return (
-    <svg {...svgProps}>
-      <rect x="4" y="4" width="16" height="16" rx="4" />
-      <circle cx="9" cy="9" r="1" fill="currentColor" />
-      <circle cx="15" cy="15" r="1" fill="currentColor" />
-      <circle cx="15" cy="9" r="1" fill="currentColor" />
-      <circle cx="9" cy="15" r="1" fill="currentColor" />
-    </svg>
-  );
-}
-
-function IconDownload() {
-  return (
-    <svg {...svgProps}>
-      <path d="M12 4v11" />
-      <path d="m7 10 5 5 5-5" />
-      <path d="M5 20h14" />
-    </svg>
-  );
-}
-
-function IconRetry() {
-  return (
-    <svg {...svgProps}>
-      <path d="M20 11a8 8 0 0 0-14.9-3" />
-      <path d="M4 4v4h4" />
-      <path d="M4 13a8 8 0 0 0 14.9 3" />
-      <path d="M20 20v-4h-4" />
-    </svg>
-  );
-}
-
-function IconCopy() {
-  return (
-    <svg {...svgProps}>
-      <rect x="9" y="9" width="11" height="11" rx="3" />
-      <path d="M5 15V7a3 3 0 0 1 3-3h8" />
-    </svg>
-  );
-}
-
-function IconExpand() {
-  return (
-    <svg {...svgProps}>
-      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-    </svg>
-  );
-}
-
-function IconClose() {
-  return (
-    <svg {...svgProps}>
-      <path d="M6 6l12 12M18 6 6 18" />
-    </svg>
-  );
-}
-
-function IconClear() {
-  return (
-    <svg {...svgProps}>
-      <path d="M5 7h14M10 11v6M14 11v6M8 7l1-3h6l1 3M7 7l1 13h8l1-13" />
-    </svg>
-  );
-}
-
-function IconGrid() {
-  return (
-    <svg {...svgProps}>
-      <rect x="4" y="4" width="6.5" height="6.5" rx="2" />
-      <rect x="13.5" y="4" width="6.5" height="6.5" rx="2" />
-      <rect x="4" y="13.5" width="6.5" height="6.5" rx="2" />
-      <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="2" />
-    </svg>
-  );
-}
-
-function IconPlus() {
-  return (
-    <svg {...svgProps}>
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
-}
+const IconBack = () => <Icon><path d="M9 6l6 6-6 6" /></Icon>;
+const IconSpark = () => (
+  <Icon>
+    <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+  </Icon>
+);
+const IconDownload = () => <Icon><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></Icon>;
+const IconTrash = () => <Icon><path d="M5 7h14M10 11v6M14 11v6M8 7l1-3h6l1 3M7 7l1 13h8l1-13" /></Icon>;
+const IconClose = () => <Icon><path d="M6 6l12 12M18 6 6 18" /></Icon>;
+const IconUpload = () => <Icon><path d="M12 16V4M7 9l5-5 5 5M5 20h14" /></Icon>;
+const IconImage = () => (
+  <Icon>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="4" />
+    <circle cx="9" cy="10" r="1.6" fill="currentColor" />
+    <path d="m5.5 17 4.2-4 3 2.6 2.3-2.2 3.5 3.6" />
+  </Icon>
+);
+const IconChat = () => (
+  <Icon>
+    <path d="M5 6.5A2.5 2.5 0 0 1 7.5 4h9A2.5 2.5 0 0 1 19 6.5v6a2.5 2.5 0 0 1-2.5 2.5H11l-4 3.5V15h-.5A2.5 2.5 0 0 1 4 12.5" />
+  </Icon>
+);
+const IconMic = () => (
+  <Icon>
+    <rect x="9" y="3.5" width="6" height="11" rx="3" />
+    <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5M9 20.5h6" />
+  </Icon>
+);
+const IconVideo = () => (
+  <Icon>
+    <rect x="3.5" y="6" width="12" height="12" rx="3.5" />
+    <path d="m15.5 10.5 5-3v9l-5-3" />
+  </Icon>
+);
+const IconWand = () => (
+  <Icon>
+    <path d="M4 20 15 9M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1 1-2zM19 12l.6 1.4 1.4.6-1.4.6L19 16l-.6-1.4L17 14l1.4-.6z" />
+  </Icon>
+);
 
 /* =========================================================
    PAGE
 ========================================================= */
 
-export default function ImagePage() {
+export default function ImageLab() {
   const router = useRouter();
 
-  /* ---------- state اصلی (مثل قبل) ---------- */
-
-  const [prompt, setPrompt] = useState("");
-  const [image, setImage] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  /* ---------- state ظاهر ---------- */
-
-  const [styleId, setStyleId] = useState("none");
-  const [used, setUsed] = useState<{ prompt: string; style: string }>({
-    prompt: "",
-    style: "none",
-  });
-  const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [imgLoaded, setImgLoaded] = useState(false);
-  const [burstKey, setBurstKey] = useState(0);
-  const [viewer, setViewer] = useState(false);
+  const [mode, setMode] = useState<Mode>("create");
   const [toast, setToast] = useState("");
-  const [hintIndex, setHintIndex] = useState(0);
-  const [focused, setFocused] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
+  const [viewer, setViewer] = useState<Saved | null>(null);
+  const [viewerUrl, setViewerUrl] = useState("");
+  const [saved, setSaved] = useState<Saved[]>([]);
+  const [savedUrls, setSavedUrls] = useState<Record<string, string>>({});
 
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const promptRef = useRef<HTMLElement | null>(null);
-  const resultRef = useRef<HTMLElement | null>(null);
-  const historyRef = useRef<HTMLElement | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const imgRef = useRef<HTMLImageElement | null>(null);
+  /* ---- ساخت تصویر ---- */
+  const [prompt, setPrompt] = useState("");
+  const [styleId, setStyleId] = useState("none");
+  const [loading, setLoading] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [image, setImage] = useState<string | null>(null);
+  const [createError, setCreateError] = useState("");
+
+  /* ---- ویرایش تصویر ---- */
+  const [srcFile, setSrcFile] = useState<File | null>(null);
+  const [srcPreview, setSrcPreview] = useState("");
+  const [editPrompt, setEditPrompt] = useState("");
+  const [editLoading, setEditLoading] = useState(false);
+  const [editResult, setEditResult] = useState<string | null>(null);
+  const [editError, setEditError] = useState("");
+
+  /* ---- ویرایش ویدیو ---- */
+  const [vidFile, setVidFile] = useState<File | null>(null);
+  const [vidUrl, setVidUrl] = useState("");
+  const [duration, setDuration] = useState(0);
+  const [current, setCurrent] = useState(0);
+  const [trim, setTrim] = useState<[number, number]>([0, 0]);
+  const [speed, setSpeed] = useState(1);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const controllerRef = useRef<AbortController | null>(null);
-  const typeTimer = useRef<number | null>(null);
   const toastTimer = useRef<number | null>(null);
-  const idCounter = useRef(0);
-  const scrolledFor = useRef<string | null>(null);
 
   /* =========================================================
-     SIDE EFFECTS
+     EFFECTS
   ========================================================= */
 
-  /* فونت وزیرمتن (خوانا و مدرن برای فارسی) */
-
+  /* فونت فارسی */
   useEffect(() => {
     const id = "mx-vazirmatn-font";
-
-    if (document.getElementById(id)) {
-      return;
-    }
-
+    if (document.getElementById(id)) return;
     const link = document.createElement("link");
     link.id = id;
     link.rel = "stylesheet";
-    link.href =
-      "https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css";
-
+    link.href = FONT_HREF;
     document.head.appendChild(link);
   }, []);
 
-  /* جمله‌های متحرک داخل کادر ایده */
-
+  /* بارگذاری تصاویر ذخیره‌شده */
   useEffect(() => {
-    const id = window.setInterval(() => {
-      setHintIndex((i) => (i + 1) % PLACEHOLDER_HINTS.length);
-    }, 3600);
-
-    return () => {
-      window.clearInterval(id);
-    };
+    dbAll().then(setSaved).catch(() => setSaved([]));
   }, []);
 
-  /* بزرگ شدن خودکار کادر نوشتن */
+  /* ساخت آدرس موقت برای نمایش تصاویر ذخیره‌شده */
+  useEffect(() => {
+    const urls: Record<string, string> = {};
+    saved.forEach((item) => {
+      urls[item.id] = item.blob ? URL.createObjectURL(item.blob) : item.url;
+    });
+    setSavedUrls(urls);
+    return () => {
+      saved.forEach((item) => {
+        if (item.blob && urls[item.id]) URL.revokeObjectURL(urls[item.id]);
+      });
+    };
+  }, [saved]);
+
+  /* آدرس موقت ویدیو و عکس ورودی را آزاد کن */
+  useEffect(() => {
+    return () => {
+      if (vidUrl) URL.revokeObjectURL(vidUrl);
+    };
+  }, [vidUrl]);
 
   useEffect(() => {
-    const el = textareaRef.current;
+    return () => {
+      if (srcPreview) URL.revokeObjectURL(srcPreview);
+    };
+  }, [srcPreview]);
 
-    if (el) {
-      el.style.height = "auto";
-      el.style.height = `${Math.min(el.scrollHeight, 280)}px`;
-    }
-  }, [prompt]);
-
-  /* زمان‌سنج مرحله‌ی ساخت */
-
+  /* زمان‌سنج ساخت */
   useEffect(() => {
     if (!loading) {
       setElapsed(0);
       return;
     }
-
-    const started = performance.now();
-
+    const started = Date.now();
     const id = window.setInterval(() => {
-      setElapsed((performance.now() - started) / 1000);
-    }, 200);
-
-    return () => {
-      window.clearInterval(id);
-    };
+      setElapsed((Date.now() - started) / 1000);
+    }, 300);
+    return () => window.clearInterval(id);
   }, [loading]);
 
-  /* وقتی تصویر آماده شد، نرم به سمتش برو */
-
+  /* سرعت پخش ویدیو */
   useEffect(() => {
-    if (!image || loading) {
-      return;
-    }
+    if (videoRef.current) videoRef.current.playbackRate = speed;
+  }, [speed, vidUrl]);
 
-    if (scrolledFor.current === image) {
-      return;
-    }
-
-    scrolledFor.current = image;
-
-    const id = window.setTimeout(() => {
-      resultRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    }, 120);
-
-    return () => {
-      window.clearTimeout(id);
+  /* بستن نمای بزرگ با Escape */
+  useEffect(() => {
+    if (!viewer) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setViewer(null);
     };
-  }, [image, loading]);
-
-  /* اگر عکس از کش لود شده بود */
-
-  useEffect(() => {
-    if (imgRef.current && imgRef.current.complete) {
-      setImgLoaded(true);
-    }
-  }, [image, loading]);
-
-  /* بستن نمای تمام‌صفحه با Escape */
-
-  useEffect(() => {
-    if (!viewer) {
-      return;
-    }
-
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setViewer(false);
-      }
-    };
-
     window.addEventListener("keydown", onKey);
-
-    return () => {
-      window.removeEventListener("keydown", onKey);
-    };
+    return () => window.removeEventListener("keydown", onKey);
   }, [viewer]);
 
-  /* پاک‌سازی */
+  /* آدرس موقت نمای بزرگ */
+  useEffect(() => {
+    if (!viewer) {
+      setViewerUrl("");
+      return;
+    }
+    setViewerUrl(savedUrls[viewer.id] || viewer.url);
+  }, [viewer, savedUrls]);
 
   useEffect(() => {
     return () => {
-      if (typeTimer.current) {
-        window.clearInterval(typeTimer.current);
-      }
-
-      if (toastTimer.current) {
-        window.clearTimeout(toastTimer.current);
-      }
-
-      if (controllerRef.current) {
-        controllerRef.current.abort();
-      }
+      controllerRef.current?.abort();
+      if (toastTimer.current) window.clearTimeout(toastTimer.current);
     };
   }, []);
 
@@ -538,1003 +363,602 @@ export default function ImagePage() {
 
   function showToast(message: string) {
     setToast(message);
-
-    if (toastTimer.current) {
-      window.clearTimeout(toastTimer.current);
-    }
-
-    toastTimer.current = window.setTimeout(() => {
-      setToast("");
-    }, 2200);
+    if (toastTimer.current) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(""), 2200);
   }
 
-  /* ---------- ساخت تصویر (همان منطق قبلی) ---------- */
+  /* ذخیره‌ی تصویر روی دستگاه + نگه داشتن حداکثر MAX_SAVED مورد */
+  async function persist(src: string, text: string, style: string) {
+    try {
+      const blob = await srcToBlob(src);
+      const item: Saved = {
+        id: newId(),
+        prompt: text,
+        style,
+        createdAt: Date.now(),
+        blob,
+        url: blob ? "" : src,
+      };
+      await dbWrite((store) => store.put(item));
 
-  const generateImage = async (retryPrompt?: string) => {
-    const finalPrompt = (retryPrompt ?? prompt).trim();
+      const all = await dbAll();
+      if (all.length > MAX_SAVED) {
+        const extra = all.slice(MAX_SAVED);
+        await dbWrite((store) => extra.forEach((x) => store.delete(x.id)));
+      }
+      setSaved(await dbAll());
+    } catch {
+      showToast("ذخیره‌سازی روی این دستگاه انجام نشد");
+    }
+  }
 
-    if (!finalPrompt || loading) return;
+  async function removeSaved(id: string) {
+    try {
+      await dbWrite((store) => store.delete(id));
+      setSaved((old) => old.filter((x) => x.id !== id));
+      setViewer(null);
+      showToast("حذف شد");
+    } catch {
+      showToast("حذف انجام نشد");
+    }
+  }
+
+  async function download(src: string) {
+    try {
+      const blob = await srcToBlob(src);
+      if (!blob) {
+        window.open(src, "_blank");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `mobixa-image.${blob.type.includes("png") ? "png" : "jpg"}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast("دانلود شد ✓");
+    } catch {
+      showToast("دانلود انجام نشد");
+    }
+  }
+
+  /* ---------- ساخت تصویر ---------- */
+
+  async function generate() {
+    const text = prompt.trim();
+    if (!text || loading) return;
 
     const controller = new AbortController();
     controllerRef.current = controller;
 
     setLoading(true);
-    setError("");
+    setCreateError("");
 
     try {
-      const response = await fetch("/api/image", {
+      const res = await fetch("/api/image", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          prompt: buildFinalPrompt(finalPrompt, styleId),
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: buildFinalPrompt(text, styleId) }),
         signal: controller.signal,
       });
-
-      const data = await response.json();
-
-      if (!response.ok || !data.success) {
-        throw new Error(
-          data.error || "ساخت تصویر با خطا مواجه شد."
-        );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "ساخت تصویر با خطا مواجه شد.");
       }
-
       setImage(data.image);
-      setImgLoaded(false);
-      setUsed({ prompt: finalPrompt, style: styleId });
-
-      idCounter.current += 1;
-
-      setHistory((old) =>
-        [
-          {
-            id: idCounter.current,
-            url: data.image as string,
-            prompt: finalPrompt,
-            style: styleId,
-          },
-          ...old,
-        ].slice(0, 16)
-      );
+      void persist(data.image, text, styleId);
     } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === "AbortError") {
-        return;
-      }
-
-      setError(
-        (err instanceof Error && err.message) ||
-          "یه مشکلی پیش اومد، دوباره امتحان کن."
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setCreateError(
+        (err instanceof Error && err.message) || "یه مشکلی پیش اومد، دوباره امتحان کن."
       );
     } finally {
-      if (controllerRef.current === controller) {
-        controllerRef.current = null;
-      }
-
+      if (controllerRef.current === controller) controllerRef.current = null;
       setLoading(false);
     }
-  };
+  }
 
-  const cancelGeneration = () => {
-    if (controllerRef.current) {
-      controllerRef.current.abort();
-    }
-  };
+  function cancelGenerate() {
+    controllerRef.current?.abort();
+    setLoading(false);
+  }
 
-  /* ---------- دانلود (همان منطق قبلی) ---------- */
+  /* ---------- ویرایش تصویر ---------- */
 
-  const downloadImage = async () => {
-    if (!image) return;
+  function pickImage(file: File | undefined) {
+    if (!file) return;
+    setSrcFile(file);
+    setSrcPreview(URL.createObjectURL(file));
+    setEditResult(null);
+    setEditError("");
+  }
+
+  async function editImage() {
+    if (!srcFile || !editPrompt.trim() || editLoading) return;
+
+    setEditLoading(true);
+    setEditError("");
 
     try {
-      const response = await fetch(image);
+      const form = new FormData();
+      form.append("image", srcFile);
+      form.append("prompt", editPrompt.trim());
 
-      if (!response.ok) {
-        throw new Error("دانلود تصویر انجام نشد.");
+      const res = await fetch("/api/image/edit", { method: "POST", body: form });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "ویرایش تصویر فعلاً روی سرور فعال نیست.");
       }
-
-      const blob = await response.blob();
-
-      const url = URL.createObjectURL(blob);
-
-      const link = document.createElement("a");
-
-      link.href = url;
-      link.download = "mobixa-image.jpg";
-
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      setTimeout(() => {
-        URL.revokeObjectURL(url);
-      }, 1000);
-
-      showToast("تصویر دانلود شد ✓");
-    } catch (err) {
-      console.error("DOWNLOAD_ERROR", err);
-
-      setError("دانلود تصویر انجام نشد. دوباره امتحان کن.");
-    }
-  };
-
-  const retryImage = () => {
-    if (!prompt.trim() || loading) return;
-
-    generateImage(prompt);
-  };
-
-  /* ---------- بقیه‌ی کارها ---------- */
-
-  function goBack() {
-    if (window.history.length > 1) {
-      router.back();
-    } else {
-      router.push("/");
+      setEditResult(data.image);
+      void persist(data.image, editPrompt.trim(), "edit");
+    } catch (err: unknown) {
+      setEditError(
+        (err instanceof Error && err.message) || "ویرایش انجام نشد، دوباره امتحان کن."
+      );
+    } finally {
+      setEditLoading(false);
     }
   }
 
-  function fillPrompt(text: string) {
-    if (loading) {
-      return;
+  /* ---------- ویرایش ویدیو ---------- */
+
+  function pickVideo(file: File | undefined) {
+    if (!file) return;
+    setVidFile(file);
+    setVidUrl(URL.createObjectURL(file));
+    setDuration(0);
+    setTrim([0, 0]);
+    setCurrent(0);
+  }
+
+  function onVideoMeta() {
+    const d = videoRef.current?.duration ?? 0;
+    if (!Number.isFinite(d) || d <= 0) return;
+    setDuration(d);
+    setTrim([0, d]);
+  }
+
+  function onVideoTime() {
+    const v = videoRef.current;
+    if (!v) return;
+    setCurrent(v.currentTime);
+    const [s, e] = trim;
+    if (e > s && (v.currentTime >= e || v.currentTime < s)) {
+      v.currentTime = s;
     }
-
-    if (typeTimer.current) {
-      window.clearInterval(typeTimer.current);
-    }
-
-    setPrompt("");
-
-    let index = 0;
-
-    typeTimer.current = window.setInterval(() => {
-      index += 2;
-      setPrompt(text.slice(0, index));
-
-      if (index >= text.length && typeTimer.current) {
-        window.clearInterval(typeTimer.current);
-        typeTimer.current = null;
-      }
-    }, 16);
-
-    promptRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "center",
-    });
-  }
-
-  function randomIdea() {
-    const pick = IDEAS[Math.floor(Math.random() * IDEAS.length)];
-
-    fillPrompt(pick.prompt);
-  }
-
-  function clearPrompt() {
-    if (typeTimer.current) {
-      window.clearInterval(typeTimer.current);
-      typeTimer.current = null;
-    }
-
-    setPrompt("");
-    textareaRef.current?.focus({ preventScroll: true });
-  }
-
-  function toggleBooster(text: string) {
-    setPrompt((old) => {
-      const current = old.trim();
-      const index = current.indexOf(text);
-
-      if (index >= 0) {
-        const before = current.slice(0, index).replace(/[،,\s]+$/, "");
-        const after = current
-          .slice(index + text.length)
-          .replace(/^[،,\s]+/, "");
-
-        return before && after ? `${before}، ${after}` : before || after;
-      }
-
-      const next = current ? `${current}، ${text}` : text;
-
-      return next.length > MAX_LEN ? old : next;
-    });
-  }
-
-  async function copyPrompt() {
-    const text = used.prompt || prompt;
-
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast("ایده کپی شد ✓");
-    } catch {
-      showToast("کپی نشد");
-    }
-  }
-
-  function newIdea() {
-    scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
-
-    window.setTimeout(() => {
-      setPrompt("");
-      setStyleId("none");
-      textareaRef.current?.focus({ preventScroll: true });
-    }, 250);
-  }
-
-  function openFromHistory(item: HistoryItem) {
-    if (loading) {
-      return;
-    }
-
-    scrolledFor.current = null;
-
-    setImage(item.url);
-    setImgLoaded(false);
-    setUsed({ prompt: item.prompt, style: item.style });
-    setPrompt(item.prompt);
-    setStyleId(item.style);
-    setError("");
-  }
-
-  function scrollToHistory() {
-    historyRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
   }
 
   /* =========================================================
      DERIVED
   ========================================================= */
 
-  const ready = prompt.trim().length > 0 && !loading;
-
   const ratio = Math.min(1, prompt.length / MAX_LEN);
-  const RING = 2 * Math.PI * 10;
-
-  const stageIndex = Math.min(
-    STAGES.length - 1,
-    Math.floor(elapsed / 4.5)
-  );
-
+  const stageText = STAGES[Math.min(STAGES.length - 1, Math.floor(elapsed / 4.5))];
   const progress = Math.min(94, 100 * (1 - Math.exp(-elapsed / 13)));
-
-  const usedStyle = STYLES.find((item) => item.id === used.style);
+  const trimLen = Math.max(0, trim[1] - trim[0]);
 
   /* =========================================================
      UI
   ========================================================= */
 
   return (
-    <div className="mx-root">
-      {/* ---------------- BACKGROUND ---------------- */}
-
-      <div className="mx-bg" aria-hidden="true">
-        <span className="mx-blob mx-b1" />
-        <span className="mx-blob mx-b2" />
-        <span className="mx-blob mx-b3" />
-
-        <i className="mx-spark s1">✦</i>
-        <i className="mx-spark s2">✦</i>
-        <i className="mx-spark s3">✦</i>
-        <i className="mx-spark s4">✦</i>
-        <i className="mx-spark s5">✦</i>
-        <i className="mx-spark s6">✦</i>
-      </div>
-
-      <div className="mx-scroll" ref={scrollRef}>
-        {/* ---------------- TOP BAR ---------------- */}
-
-        <header className="mx-top">
-          <button
-            type="button"
-            className="mx-pill mx-back"
-            onClick={goBack}
-            aria-label="بازگشت"
-          >
-            <IconBack />
+    <div className="ix">
+      <div className="ix-scroll">
+        {/* ---------- TOP ---------- */}
+        <header className="ix-top">
+          <button type="button" className="ix-pill" onClick={() => router.back()} aria-label="بازگشت">
+            <span className="ix-flip"><IconBack /></span>
             <span>بازگشت</span>
           </button>
 
-          <div className="mx-brand" dir="ltr">
-            <i className="mx-logo">
-              <IconSpark />
-            </i>
+          <div className="ix-brand" dir="ltr">
+            <i className="ix-logo"><IconSpark /></i>
             <b>MOBIXA</b>
           </div>
 
-          <button
-            type="button"
-            className="mx-pill mx-hist-btn"
-            onClick={scrollToHistory}
-            aria-label="ساخته‌های من"
-          >
-            <IconGrid />
-            <span>{toFaDigits(history.length)}</span>
-          </button>
+          <span className="ix-pill ix-count-pill" aria-label="تعداد ساخته‌ها">
+            <IconImage />
+            <span>{toFa(saved.length)}</span>
+          </span>
         </header>
 
-        <main className="mx-wrap">
-          {/* ---------------- HERO ---------------- */}
-
-          <section className="mx-hero">
-            <div className="mx-label">
-              <i className="mx-label-dot" />
-              MOBIXA IMAGE LAB
-            </div>
-
-            <h1>
-              ایده بده و <span>عکس تحویل بگیر</span>
-            </h1>
-
-            <p>یه ایده بده، موبیکسا تصویرشو برات می‌سازه.</p>
-
-            <ol className="mx-steps">
-              <li>
-                <b>۱</b>
-                ایده‌ات رو بنویس
-              </li>
-              <li className="mx-step-line" aria-hidden="true" />
-              <li>
-                <b>۲</b>
-                سبک رو انتخاب کن
-              </li>
-              <li className="mx-step-line" aria-hidden="true" />
-              <li>
-                <b>۳</b>
-                تصویرت آماده‌ست
-              </li>
-            </ol>
-          </section>
-
-          {/* ---------------- PROMPT STUDIO ---------------- */}
-
-          <section
-            className={`mx-studio${focused ? " focus" : ""}`}
-            ref={promptRef}
-          >
-            <div className="mx-field">
-              <textarea
-                ref={textareaRef}
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    (e.ctrlKey || e.metaKey)
-                  ) {
-                    e.preventDefault();
-                    generateImage();
-                  }
-                }}
-                maxLength={MAX_LEN}
-                disabled={loading}
-                rows={4}
-                aria-label="ایده‌ی تصویر"
-              />
-
-              {!prompt && (
-                <div className="mx-ph" aria-hidden="true">
-                  <span className="mx-ph-title">
-                    خب، چی تو ذهنت داری؟
-                  </span>
-                  <span className="mx-ph-hint" key={hintIndex}>
-                    {PLACEHOLDER_HINTS[hintIndex]}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="mx-tools">
+        <main className="ix-wrap">
+          {/* ---------- TABS ---------- */}
+          <nav className="ix-tabs" role="tablist" aria-label="ابزار">
+            {MODES.map((m) => (
               <button
+                key={m.id}
                 type="button"
-                className="mx-chip-btn"
-                onClick={randomIdea}
-                disabled={loading}
+                role="tab"
+                aria-selected={mode === m.id}
+                className={`ix-tab${mode === m.id ? " on" : ""}`}
+                onClick={() => setMode(m.id)}
               >
-                <IconDice />
-                <span>ایده‌ی تصادفی</span>
+                {m.label}
               </button>
+            ))}
+          </nav>
 
-              {prompt && !loading && (
-                <button
-                  type="button"
-                  className="mx-chip-btn mx-chip-quiet"
-                  onClick={clearPrompt}
-                  aria-label="پاک کردن"
-                >
-                  <IconClear />
-                </button>
-              )}
-
-              <div className="mx-spacer" />
-
-              <span className="mx-count-text" dir="ltr">
-                {toFaDigits(prompt.length)}/{toFaDigits(MAX_LEN)}
-              </span>
-
-              <div
-                className="mx-count"
-                aria-label={`${prompt.length} از ${MAX_LEN}`}
-              >
-                <svg viewBox="0 0 26 26" aria-hidden="true">
-                  <circle
-                    cx="13"
-                    cy="13"
-                    r="10"
-                    className="mx-count-bg"
-                  />
-                  <circle
-                    cx="13"
-                    cy="13"
-                    r="10"
-                    className={`mx-count-fg${
-                      ratio > 0.9 ? " warn" : ""
-                    }`}
-                    strokeDasharray={RING}
-                    strokeDashoffset={RING * (1 - ratio)}
-                  />
-                </svg>
+          {/* ================= CREATE ================= */}
+          {mode === "create" && (
+            <section className="ix-card">
+              <div className="ix-title">
+                <h1>ایده بده، تصویر بگیر</h1>
+                <p>هر چی تو ذهنته بنویس و سبکش رو انتخاب کن.</p>
               </div>
-            </div>
 
-            {/* ---- Boosters ---- */}
-
-            <div className="mx-row-label">
-              <IconSpark />
-              <span>افزودنی‌های حرفه‌ای</span>
-            </div>
-
-            <div className="mx-chips" role="group" aria-label="افزودنی‌ها">
-              {BOOSTERS.map((item) => (
-                <button
-                  key={item}
-                  type="button"
+              <div className="ix-field">
+                <textarea
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                      e.preventDefault();
+                      generate();
+                    }
+                  }}
+                  maxLength={MAX_LEN}
                   disabled={loading}
-                  className={`mx-chip${
-                    prompt.includes(item) ? " on" : ""
-                  }`}
-                  onClick={() => toggleBooster(item)}
-                >
-                  {prompt.includes(item) ? "✓ " : "+ "}
-                  {item}
-                </button>
-              ))}
-            </div>
-
-            {/* ---- Styles ---- */}
-
-            <div className="mx-row-label">
-              <IconGrid />
-              <span>سبک تصویر</span>
-            </div>
-
-            <div className="mx-styles" role="radiogroup" aria-label="سبک">
-              {STYLES.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={styleId === item.id}
-                  disabled={loading}
-                  className={`mx-style${
-                    styleId === item.id ? " on" : ""
-                  }`}
-                  onClick={() => setStyleId(item.id)}
-                >
-                  <i>{item.icon}</i>
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </div>
-
-            {/* ---- Create ---- */}
-
-            <button
-              type="button"
-              className={`mx-create${ready ? " ready" : ""}`}
-              onClick={() => generateImage()}
-              disabled={!prompt.trim() || loading}
-              aria-label="ساخت تصویر"
-            >
-              {loading ? (
-                <>
-                  <span className="mx-spinner" />
-                  <span>در حال ساخت...</span>
-                </>
-              ) : (
-                <>
-                  <IconSpark />
-                  <span>بساز</span>
-                </>
-              )}
-            </button>
-
-            <div className="mx-kbd">
-              Ctrl + Enter برای ساخت سریع
-            </div>
-          </section>
-
-          {/* ---------------- ERROR ---------------- */}
-
-          {error && (
-            <div className="mx-error" role="alert">
-              <i>!</i>
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* ---------------- GENERATING ---------------- */}
-
-          {loading && (
-            <section className="mx-gen" aria-live="polite">
-              <div className="mx-gen-canvas">
-                <div className="mx-gen-flow" />
-                <div className="mx-gen-aurora" />
-                <div className="mx-scan" />
-
-                <i className="mx-fl f1">✦</i>
-                <i className="mx-fl f2">✦</i>
-                <i className="mx-fl f3">✦</i>
-                <i className="mx-fl f4">✦</i>
-                <i className="mx-fl f5">✦</i>
-                <i className="mx-fl f6">✦</i>
-
-                <div className="mx-orb">
-                  <i className="mx-orb-ring r1" />
-                  <i className="mx-orb-ring r2" />
-                  <i className="mx-orb-ring r3" />
-                  <i className="mx-orb-core" />
-                </div>
-
-                <div className="mx-gen-info">
-                  <div className="mx-stage" key={stageIndex}>
-                    {STAGES[stageIndex]}
-                  </div>
-
-                  <div className="mx-bar">
-                    <span style={{ width: `${progress}%` }} />
-                  </div>
-
-                  <div className="mx-gen-meta">
-                    <span>{toFaDigits(Math.floor(elapsed))} ثانیه</span>
-                    <span>{toFaDigits(Math.round(progress))}٪</span>
-                  </div>
-                </div>
+                  rows={4}
+                  placeholder="مثلاً: یک گربه‌ی فضانورد کنار ایستگاه فضایی…"
+                  aria-label="ایده‌ی تصویر"
+                  dir="auto"
+                />
+                <span className="ix-count" dir="ltr" style={{ "--p": `${ratio * 100}%` } as CSSProperties}>
+                  {toFa(prompt.length)}/{toFa(MAX_LEN)}
+                </span>
               </div>
 
-              <div className="mx-gen-prompt" dir="auto">
-                {prompt}
+              <div className="ix-label">افزودنی‌ها</div>
+              <div className="ix-row">
+                {BOOSTERS.map((item) => {
+                  const on = prompt.includes(item);
+                  return (
+                    <button
+                      key={item}
+                      type="button"
+                      disabled={loading}
+                      className={`ix-chip${on ? " on" : ""}`}
+                      onClick={() =>
+                        setPrompt((old) => {
+                          const cur = old.trim();
+                          if (cur.includes(item)) {
+                            return cur.replace(new RegExp(`[،,]?\\s*${item}`), "").replace(/^[،,\s]+/, "");
+                          }
+                          const next = cur ? `${cur}، ${item}` : item;
+                          return next.length > MAX_LEN ? old : next;
+                        })
+                      }
+                    >
+                      {on ? "✓ " : "+ "}
+                      {item}
+                    </button>
+                  );
+                })}
               </div>
 
-              <button
-                type="button"
-                className="mx-cancel"
-                onClick={cancelGeneration}
-              >
-                لغو ساخت
-              </button>
-            </section>
-          )}
-
-          {/* ---------------- RESULT ---------------- */}
-
-          {image && !loading && (
-            <section className="mx-result" ref={resultRef}>
-              <div className="mx-frame">
-                <div className="mx-frame-glow" aria-hidden="true" />
-
-                <div className="mx-frame-inner">
-                  <img
-                    ref={imgRef}
-                    src={image}
-                    alt="تصویر ساخته شده توسط موبیکسا"
-                    className={`mx-img${imgLoaded ? " in" : ""}`}
-                    onLoad={() => {
-                      setImgLoaded(true);
-                      setBurstKey((k) => k + 1);
-                    }}
-                    onClick={() => setViewer(true)}
-                  />
-
-                  {imgLoaded && <i className="mx-shine" aria-hidden="true" />}
-
-                  <div className="mx-badge">
-                    <IconSpark />
-                    <span>Mobixa Image Lab</span>
-                  </div>
-                </div>
-
-                {imgLoaded && (
-                  <div className="mx-burst" key={burstKey} aria-hidden="true">
-                    {SPARKS.map((s, i) => (
-                      <i
-                        key={i}
-                        style={
-                          {
-                            "--a": `${s.angle}deg`,
-                            "--d": `${s.dist}px`,
-                            "--s": `${s.size}px`,
-                            animationDelay: `${s.delay}s`,
-                          } as CSSProperties
-                        }
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="mx-actions">
-                <button
-                  type="button"
-                  className="mx-act mx-act-main"
-                  onClick={downloadImage}
-                >
-                  <IconDownload />
-                  <span>دانلود</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="mx-act"
-                  onClick={retryImage}
-                  disabled={loading}
-                >
-                  <IconRetry />
-                  <span>تلاش مجدد</span>
-                </button>
-              </div>
-
-              <div className="mx-actions mx-actions-small">
-                <button
-                  type="button"
-                  className="mx-act mx-act-s"
-                  onClick={copyPrompt}
-                >
-                  <IconCopy />
-                  <span>کپی ایده</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="mx-act mx-act-s"
-                  onClick={() => setViewer(true)}
-                >
-                  <IconExpand />
-                  <span>تمام‌صفحه</span>
-                </button>
-
-                <button
-                  type="button"
-                  className="mx-act mx-act-s"
-                  onClick={newIdea}
-                >
-                  <IconPlus />
-                  <span>ایده‌ی جدید</span>
-                </button>
-              </div>
-
-              {used.prompt && (
-                <div className="mx-used">
-                  <div className="mx-used-top">
-                    <span>ایده‌ی تو</span>
-
-                    {usedStyle && usedStyle.id !== "none" && (
-                      <em>
-                        {usedStyle.icon} {usedStyle.label}
-                      </em>
-                    )}
-                  </div>
-
-                  <p dir="auto">{used.prompt}</p>
-                </div>
-              )}
-            </section>
-          )}
-
-          {/* ---------------- INSPIRATION ---------------- */}
-
-          <section className="mx-section">
-            <div className="mx-sec-head">
-              <h2>ایده‌هایی برای شروع</h2>
-              <span>روی هر کدوم بزن</span>
-            </div>
-
-            <div className="mx-ideas">
-              {IDEAS.map((idea, i) => (
-                <button
-                  key={idea.title}
-                  type="button"
-                  className="mx-idea"
-                  disabled={loading}
-                  onClick={() => fillPrompt(idea.prompt)}
-                  style={
-                    {
-                      "--from": idea.from,
-                      "--to": idea.to,
-                      animationDelay: `${0.05 * i}s`,
-                    } as CSSProperties
-                  }
-                >
-                  <i className="mx-idea-emoji" aria-hidden="true">
-                    {idea.icon}
-                  </i>
-                  <b>{idea.title}</b>
-                  <span>{idea.prompt}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-
-          {/* ---------------- HISTORY ---------------- */}
-
-          <section className="mx-section" ref={historyRef}>
-            <div className="mx-sec-head">
-              <h2>ساخته‌های این نشست</h2>
-              <span>{toFaDigits(history.length)} تصویر</span>
-            </div>
-
-            {history.length === 0 ? (
-              <div className="mx-empty">
-                <i>🖼️</i>
-                <p>
-                  هر تصویری که بسازی همین‌جا نگه داشته میشه تا
-                  دوباره بازش کنی.
-                </p>
-              </div>
-            ) : (
-              <div className="mx-history">
-                {history.map((item) => (
+              <div className="ix-label">سبک</div>
+              <div className="ix-row ix-styles" role="radiogroup" aria-label="سبک">
+                {STYLES.map((item) => (
                   <button
                     key={item.id}
                     type="button"
-                    className={`mx-thumb${
-                      item.url === image ? " active" : ""
-                    }`}
-                    onClick={() => openFromHistory(item)}
+                    role="radio"
+                    aria-checked={styleId === item.id}
+                    disabled={loading}
+                    className={`ix-style${styleId === item.id ? " on" : ""}`}
+                    onClick={() => setStyleId(item.id)}
+                  >
+                    <i>{item.icon}</i>
+                    <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {createError && <div className="ix-error" role="alert">{createError}</div>}
+
+              {loading ? (
+                <div className="ix-loading" aria-live="polite">
+                  <div className="ix-loading-top">
+                    <span className="ix-spinner" />
+                    <span>{stageText}</span>
+                    <span className="ix-sec" dir="ltr">{toFa(Math.floor(elapsed))}s</span>
+                  </div>
+                  <div className="ix-bar"><span style={{ width: `${progress}%` }} /></div>
+                  <button type="button" className="ix-ghost" onClick={cancelGenerate}>لغو ساخت</button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="ix-primary"
+                  onClick={generate}
+                  disabled={!prompt.trim()}
+                >
+                  <IconSpark />
+                  <span>بساز</span>
+                </button>
+              )}
+
+              {image && !loading && (
+                <div className="ix-result">
+                  <img src={image} alt="تصویر ساخته‌شده" onClick={() => download(image)} />
+                  <div className="ix-actions">
+                    <button type="button" className="ix-act" onClick={() => download(image)}>
+                      <IconDownload /> <span>دانلود</span>
+                    </button>
+                    <button type="button" className="ix-act" onClick={generate}>
+                      <span>تلاش مجدد</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* ================= EDIT IMAGE ================= */}
+          {mode === "edit" && (
+            <section className="ix-card">
+              <div className="ix-title">
+                <h1>عکس رو تغییر بده</h1>
+                <p>یک عکس بفرست و بگو چی عوض بشه.</p>
+              </div>
+
+              <label className={`ix-drop${srcPreview ? " has" : ""}`}>
+                {srcPreview ? (
+                  <img src={srcPreview} alt="عکس ورودی" />
+                ) : (
+                  <span className="ix-drop-empty">
+                    <IconUpload />
+                    <b>انتخاب عکس</b>
+                    <small>JPG، PNG یا WEBP</small>
+                  </span>
+                )}
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => pickImage(e.target.files?.[0])}
+                />
+              </label>
+
+              <div className="ix-field">
+                <textarea
+                  value={editPrompt}
+                  onChange={(e) => setEditPrompt(e.target.value)}
+                  maxLength={MAX_LEN}
+                  disabled={editLoading || !srcFile}
+                  rows={3}
+                  placeholder="مثلاً: پس‌زمینه رو به ساحل غروب تبدیل کن"
+                  aria-label="دستور ویرایش"
+                  dir="auto"
+                />
+              </div>
+
+              {editError && <div className="ix-error" role="alert">{editError}</div>}
+
+              <button
+                type="button"
+                className="ix-primary"
+                onClick={editImage}
+                disabled={!srcFile || !editPrompt.trim() || editLoading}
+              >
+                <IconWand />
+                <span>{editLoading ? "در حال ویرایش…" : "ویرایش کن"}</span>
+              </button>
+
+              {editResult && (
+                <div className="ix-result">
+                  <img src={editResult} alt="تصویر ویرایش‌شده" onClick={() => download(editResult)} />
+                  <div className="ix-actions">
+                    <button type="button" className="ix-act" onClick={() => download(editResult)}>
+                      <IconDownload /> <span>دانلود</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* ================= EDIT VIDEO ================= */}
+          {mode === "video" && (
+            <section className="ix-card">
+              <div className="ix-title">
+                <h1>ویدیو رو ویرایش کن</h1>
+                <p>بخش موردنظرت رو انتخاب کن و سرعت پخش رو تنظیم کن.</p>
+              </div>
+
+              {!vidUrl ? (
+                <label className="ix-drop">
+                  <span className="ix-drop-empty">
+                    <IconVideo />
+                    <b>انتخاب ویدیو</b>
+                    <small>MP4 یا MOV</small>
+                  </span>
+                  <input
+                    type="file"
+                    accept="video/*"
+                    onChange={(e) => pickVideo(e.target.files?.[0])}
+                  />
+                </label>
+              ) : (
+                <>
+                  <div className="ix-video">
+                    <video
+                      ref={videoRef}
+                      src={vidUrl}
+                      controls
+                      playsInline
+                      preload="metadata"
+                      onLoadedMetadata={onVideoMeta}
+                      onTimeUpdate={onVideoTime}
+                    />
+                  </div>
+
+                  <div className="ix-meta">
+                    <span dir="ltr">{fmtTime(current)} / {fmtTime(duration)}</span>
+                    <span>بخش انتخابی: {fmtTime(trimLen)}</span>
+                  </div>
+
+                  <div className="ix-trim">
+                    <label>
+                      <span>شروع</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={duration || 0}
+                        step={0.1}
+                        value={trim[0]}
+                        disabled={!duration}
+                        onChange={(e) => {
+                          const v = Math.min(Number(e.target.value), trim[1] - 0.2);
+                          setTrim([Math.max(0, v), trim[1]]);
+                        }}
+                      />
+                      <b dir="ltr">{fmtTime(trim[0])}</b>
+                    </label>
+                    <label>
+                      <span>پایان</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={duration || 0}
+                        step={0.1}
+                        value={trim[1]}
+                        disabled={!duration}
+                        onChange={(e) => {
+                          const v = Math.max(Number(e.target.value), trim[0] + 0.2);
+                          setTrim([trim[0], Math.min(duration, v)]);
+                        }}
+                      />
+                      <b dir="ltr">{fmtTime(trim[1])}</b>
+                    </label>
+                  </div>
+
+                  <div className="ix-label">سرعت پخش</div>
+                  <div className="ix-row">
+                    {SPEEDS.map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        className={`ix-chip${speed === s ? " on" : ""}`}
+                        onClick={() => setSpeed(s)}
+                      >
+                        {toFa(s)}×
+                      </button>
+                    ))}
+                  </div>
+
+                  <button type="button" className="ix-primary" disabled>
+                    <span>ذخیره‌ی ویدیو (به‌زودی)</span>
+                  </button>
+                  <p className="ix-note">
+                    پیش‌نمایش و برش همین‌جا کار می‌کند. خروجی گرفتن ویدیو به پردازش روی سرور نیاز دارد.
+                  </p>
+
+                  <label className="ix-link">
+                    <IconVideo />
+                    <span>انتخاب ویدیوی دیگر</span>
+                    <input type="file" accept="video/*" onChange={(e) => pickVideo(e.target.files?.[0])} />
+                  </label>
+                </>
+              )}
+            </section>
+          )}
+
+          {/* ================= GALLERY ================= */}
+          <section className="ix-card">
+            <div className="ix-sec-head">
+              <h2>ساخته‌های من</h2>
+              <span>{toFa(saved.length)} تصویر</span>
+            </div>
+
+            {saved.length === 0 ? (
+              <div className="ix-empty">
+                <IconImage />
+                <p>تصاویری که بسازی یا ویرایش کنی، همین‌جا روی این دستگاه ذخیره می‌شن.</p>
+              </div>
+            ) : (
+              <div className="ix-grid">
+                {saved.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="ix-thumb"
+                    onClick={() => setViewer(item)}
                     aria-label={item.prompt}
                   >
-                    <img src={item.url} alt="" loading="lazy" />
+                    {savedUrls[item.id] && <img src={savedUrls[item.id]} alt="" loading="lazy" />}
                   </button>
                 ))}
               </div>
             )}
           </section>
-
-          <footer className="mx-foot">
-            <IconSpark />
-            <span>Mobixa Image Lab</span>
-          </footer>
         </main>
       </div>
 
-      {/* ---------------- LIGHTBOX ---------------- */}
-
-      {viewer && image && (
-        <div
-          className="mx-viewer"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setViewer(false)}
-        >
-          <button
-            type="button"
-            className="mx-viewer-close"
-            onClick={() => setViewer(false)}
-            aria-label="بستن"
-          >
+      {/* ---------- VIEWER ---------- */}
+      {viewer && (
+        <div className="ix-viewer" role="dialog" aria-modal="true" onClick={() => setViewer(null)}>
+          <button type="button" className="ix-viewer-x" onClick={() => setViewer(null)} aria-label="بستن">
             <IconClose />
           </button>
-
-          <img
-            src={image}
-            alt="تصویر ساخته شده توسط موبیکسا"
-            onClick={(e) => e.stopPropagation()}
-          />
-
-          <button
-            type="button"
-            className="mx-viewer-dl"
-            onClick={(e) => {
-              e.stopPropagation();
-              downloadImage();
-            }}
-          >
-            <IconDownload />
-            <span>دانلود</span>
-          </button>
+          {viewerUrl && (
+            <img src={viewerUrl} alt={viewer.prompt} onClick={(e) => e.stopPropagation()} />
+          )}
+          <div className="ix-viewer-bar" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="ix-act ix-act-main" onClick={() => download(viewerUrl || viewer.url)}>
+              <IconDownload /> <span>دانلود</span>
+            </button>
+            <button type="button" className="ix-act" onClick={() => removeSaved(viewer.id)}>
+              <IconTrash /> <span>حذف</span>
+            </button>
+          </div>
         </div>
       )}
 
-      {/* ---------------- TOAST ---------------- */}
+      {/* ---------- DOCK ---------- */}
+      <nav className="ix-dock" aria-label="دسترسی سریع">
+        <Link href="/chat"><IconChat /><span>گفتگو</span></Link>
+        <Link href="/image" className="on"><IconImage /><span>تصویر</span></Link>
+        <Link href="/voice"><IconMic /><span>صدا</span></Link>
+      </nav>
 
-      {toast && <div className="mx-toast">{toast}</div>}
+      {toast && <div className="ix-toast" role="status">{toast}</div>}
 
       <style jsx global>{`
-        .mx-root {
-          --ink: #1d1a3d;
-          --violet: #7852f5;
-          --violet-d: #4a35d0;
-          --pink: #ff78c4;
-          --cyan: #28b0ff;
+        .ix {
+          --ink: #1b1740;
+          --muted: rgba(27, 23, 64, 0.62);
+          --violet: #6d4cff;
+          --blue: #3e7bff;
+          --pink: #ff5fae;
           position: fixed;
           inset: 0;
           z-index: 1;
           direction: rtl;
           color: var(--ink);
-          overflow: hidden;
-          font-family: Vazirmatn, Tahoma, system-ui, -apple-system,
-            "Segoe UI", Roboto, "Noto Sans Arabic", Arial, sans-serif;
-          -webkit-font-smoothing: antialiased;
-          background:
-            radial-gradient(
-              120% 60% at 50% -10%,
-              rgba(255, 255, 255, 0.75),
-              transparent 60%
-            ),
-            radial-gradient(
-              90% 60% at 100% 100%,
-              rgba(255, 160, 214, 0.55),
-              transparent 62%
-            ),
-            radial-gradient(
-              90% 60% at 0% 90%,
-              rgba(140, 190, 255, 0.6),
-              transparent 62%
-            ),
-            linear-gradient(165deg, #cdbfff 0%, #c3d5ff 50%, #e2d0ff 100%);
+          font-family: "Vazirmatn", Tahoma, "Segoe UI", Arial, sans-serif;
+          background: linear-gradient(180deg, #d9d3ff 0%, #d2e1ff 32%, #e4dbff 64%, #f2dcf3 100%);
         }
 
-        .mx-root *,
-        .mx-root *::before,
-        .mx-root *::after {
-          box-sizing: border-box;
-        }
+        .ix button, .ix textarea { font: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+        .ix button:focus-visible, .ix a:focus-visible { outline: 2px solid rgba(109, 76, 255, 0.8); outline-offset: 2px; }
 
-        .mx-root button,
-        .mx-root textarea {
-          font: inherit;
-          color: inherit;
-          -webkit-tap-highlight-color: transparent;
-        }
-
-        .mx-root ::selection {
-          background: rgba(124, 92, 255, 0.28);
-        }
-
-        /* ---------- Background ---------- */
-
-        .mx-bg {
-          position: absolute;
-          inset: 0;
-          overflow: hidden;
-          pointer-events: none;
-        }
-
-        .mx-bg::after {
-          content: "";
-          position: absolute;
-          inset: 0;
-          background-image: radial-gradient(
-            rgba(90, 70, 210, 0.2) 1px,
-            transparent 1.3px
-          );
-          background-size: 22px 22px;
-          -webkit-mask-image: linear-gradient(to bottom, #000, transparent 72%);
-          mask-image: linear-gradient(to bottom, #000, transparent 72%);
-        }
-
-        .mx-blob {
-          position: absolute;
-          border-radius: 50%;
-          will-change: transform;
-        }
-
-        .mx-b1 {
-          width: 520px;
-          height: 520px;
-          left: -230px;
-          top: -40px;
-          background: radial-gradient(
-            closest-side,
-            rgba(139, 108, 255, 0.55),
-            transparent
-          );
-          animation: mxDriftA 18s ease-in-out infinite alternate;
-        }
-
-        .mx-b2 {
-          width: 500px;
-          height: 500px;
-          right: -240px;
-          top: 36%;
-          background: radial-gradient(
-            closest-side,
-            rgba(70, 200, 255, 0.5),
-            transparent
-          );
-          animation: mxDriftB 22s ease-in-out infinite alternate;
-        }
-
-        .mx-b3 {
-          width: 440px;
-          height: 440px;
-          left: 6%;
-          bottom: -200px;
-          background: radial-gradient(
-            closest-side,
-            rgba(255, 130, 200, 0.5),
-            transparent
-          );
-          animation: mxDriftA 20s ease-in-out infinite alternate-reverse;
-        }
-
-        .mx-spark {
-          position: absolute;
-          font-style: normal;
-          color: #fff;
-          text-shadow: 0 0 12px rgba(120, 82, 245, 0.8);
-          animation: mxTwinkle 3.6s ease-in-out infinite;
-        }
-
-        .mx-spark.s1 {
-          top: 10%;
-          right: 10%;
-          font-size: 16px;
-        }
-        .mx-spark.s2 {
-          top: 20%;
-          left: 8%;
-          font-size: 11px;
-          animation-delay: 0.7s;
-        }
-        .mx-spark.s3 {
-          top: 42%;
-          right: 5%;
-          font-size: 10px;
-          animation-delay: 1.5s;
-        }
-        .mx-spark.s4 {
-          top: 56%;
-          left: 12%;
-          font-size: 14px;
-          animation-delay: 2.1s;
-        }
-        .mx-spark.s5 {
-          top: 74%;
-          right: 16%;
-          font-size: 12px;
-          animation-delay: 1s;
-        }
-        .mx-spark.s6 {
-          top: 88%;
-          left: 28%;
-          font-size: 9px;
-          animation-delay: 2.6s;
-        }
-
-        /* ---------- Scroll container ---------- */
-
-        .mx-scroll {
+        .ix-scroll {
           position: absolute;
           inset: 0;
           overflow-y: auto;
           overflow-x: hidden;
-          -webkit-overflow-scrolling: touch;
           overscroll-behavior: contain;
-          scrollbar-width: none;
-          scroll-behavior: smooth;
+          -webkit-overflow-scrolling: touch;
+          padding-bottom: 110px;
         }
 
-        .mx-scroll::-webkit-scrollbar {
-          display: none;
-        }
+        .ix-flip { display: inline-grid; transform: scaleX(-1); }
 
-        /* ---------- Top bar ---------- */
-
-        .mx-top {
+        /* ---- top ---- */
+        .ix-top {
           position: sticky;
           top: 0;
           z-index: 20;
@@ -1542,1664 +966,404 @@ export default function ImagePage() {
           grid-template-columns: 1fr auto 1fr;
           align-items: center;
           gap: 10px;
-          padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px;
-          background: linear-gradient(
-            to bottom,
-            rgba(225, 215, 255, 0.82),
-            rgba(225, 215, 255, 0)
-          );
-          backdrop-filter: blur(10px);
-          -webkit-backdrop-filter: blur(10px);
-          animation: mxFadeDown 0.6s ease both;
+          padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 10px;
+          background: rgba(225, 215, 255, 0.92);
         }
-
-        .mx-pill {
+        .ix-pill {
           display: inline-flex;
           align-items: center;
           gap: 6px;
           height: 38px;
           padding: 0 14px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.95);
-          background: rgba(255, 255, 255, 0.78);
-          box-shadow: 0 6px 18px rgba(86, 66, 200, 0.14);
+          border: 1px solid #fff;
+          background: #fff;
+          box-shadow: 0 4px 12px rgba(86, 66, 200, 0.12);
           font-size: 13px;
           font-weight: 700;
-          color: var(--violet-d);
+          color: #4a36d6;
           cursor: pointer;
-          transition: transform 0.2s ease;
         }
-
-        .mx-pill:active {
-          transform: scale(0.94);
+        .ix-pill svg { width: 17px; height: 17px; }
+        .ix-back { justify-self: start; }
+        .ix-count-pill { justify-self: end; cursor: default; font-variant-numeric: tabular-nums; }
+        .ix-brand { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; letter-spacing: 4px; color: #2a1f7a; }
+        .ix-logo {
+          width: 26px; height: 26px; display: grid; place-items: center; border-radius: 9px; color: #fff;
+          background: linear-gradient(135deg, #7c5cff, #3e7bff);
         }
+        .ix-logo svg { width: 15px; height: 15px; }
 
-        .mx-pill svg {
-          width: 17px;
-          height: 17px;
-        }
-
-        .mx-back {
-          justify-self: start;
-        }
-
-        .mx-back svg {
-          transform: rotate(0deg);
-        }
-
-        .mx-hist-btn {
-          justify-self: end;
-          font-variant-numeric: tabular-nums;
-        }
-
-        .mx-brand {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          font-size: 13px;
-          letter-spacing: 4px;
-          color: #2a1f7a;
-        }
-
-        .mx-logo {
-          width: 26px;
-          height: 26px;
-          display: grid;
-          place-items: center;
-          border-radius: 9px;
-          color: #fff;
-          background: linear-gradient(135deg, #7852f5, #c25bff 60%, #ff78c4);
-          box-shadow: 0 6px 14px rgba(120, 82, 245, 0.45);
-        }
-
-        .mx-logo svg {
-          width: 15px;
-          height: 15px;
-        }
-
-        /* ---------- Layout ---------- */
-
-        .mx-wrap {
-          position: relative;
-          z-index: 2;
+        /* ---- layout ---- */
+        .ix-wrap {
           width: 100%;
-          max-width: 760px;
+          max-width: 680px;
           margin: 0 auto;
-          padding: 8px 16px calc(env(safe-area-inset-bottom, 0px) + 40px);
+          padding: 6px 16px 0;
           display: flex;
           flex-direction: column;
-          gap: 22px;
+          gap: 16px;
         }
 
-        /* ---------- Hero ---------- */
-
-        .mx-hero {
-          text-align: center;
-          padding-top: 6px;
-          animation: mxRise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both;
-        }
-
-        .mx-label {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          padding: 7px 14px;
-          border-radius: 999px;
-          font-size: 11px;
-          font-weight: 800;
-          letter-spacing: 2.5px;
-          color: var(--violet-d);
-          background: rgba(255, 255, 255, 0.72);
-          border: 1px solid rgba(255, 255, 255, 0.95);
-          box-shadow: 0 6px 18px rgba(86, 66, 200, 0.14);
-          direction: ltr;
-        }
-
-        .mx-label-dot {
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-          background: linear-gradient(135deg, var(--cyan), var(--pink));
-          animation: mxPulse 1.8s ease-out infinite;
-        }
-
-        .mx-hero h1 {
-          margin: 16px 0 8px;
-          font-size: clamp(28px, 7.6vw, 44px);
-          line-height: 1.45;
-          font-weight: 900;
-          color: var(--ink);
-        }
-
-        .mx-hero h1 span {
-          display: inline-block;
-          background: linear-gradient(
-            90deg,
-            #4a35d0,
-            #b43fe0 30%,
-            #ff5fa8 55%,
-            #1f9bff 80%,
-            #4a35d0
-          );
-          background-size: 250% 100%;
-          -webkit-background-clip: text;
-          background-clip: text;
-          -webkit-text-fill-color: transparent;
-          color: transparent;
-          animation: mxFlow 7s linear infinite;
-        }
-
-        .mx-hero p {
-          margin: 0;
-          font-size: 15px;
-          font-weight: 500;
-          color: rgba(29, 26, 61, 0.7);
-        }
-
-        .mx-steps {
-          list-style: none;
-          margin: 20px auto 0;
-          padding: 0;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          max-width: 460px;
-        }
-
-        .mx-steps li {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 7px;
-          font-size: 11.5px;
-          font-weight: 700;
-          color: rgba(29, 26, 61, 0.75);
-          white-space: nowrap;
-        }
-
-        .mx-steps li b {
-          width: 30px;
-          height: 30px;
-          display: grid;
-          place-items: center;
-          border-radius: 50%;
-          font-size: 13px;
-          color: #fff;
-          background: linear-gradient(135deg, #7852f5, #c25bff);
-          box-shadow: 0 6px 14px rgba(120, 82, 245, 0.4);
-        }
-
-        .mx-steps li.mx-step-line {
-          flex: 1;
-          height: 2px;
-          min-width: 18px;
-          margin-bottom: 22px;
-          border-radius: 2px;
-          background: linear-gradient(
-            90deg,
-            rgba(120, 82, 245, 0.1),
-            rgba(120, 82, 245, 0.5),
-            rgba(120, 82, 245, 0.1)
-          );
-          background-size: 200% 100%;
-          animation: mxFlow 3s linear infinite;
-        }
-
-        /* ---------- Studio ---------- */
-
-        .mx-studio {
-          position: relative;
-          padding: 16px;
+        .ix-card {
+          padding: 20px;
           border-radius: 28px;
-          background: rgba(255, 255, 255, 0.78);
-          border: 1px solid rgba(255, 255, 255, 0.95);
-          box-shadow:
-            0 24px 60px rgba(86, 66, 200, 0.22),
-            inset 0 1px 0 rgba(255, 255, 255, 0.9);
-          backdrop-filter: blur(16px);
-          -webkit-backdrop-filter: blur(16px);
-          animation: mxRise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both;
-          transition: box-shadow 0.35s ease;
+          background: rgba(255, 255, 255, 0.92);
+          border: 1px solid #fff;
+          box-shadow: 0 16px 40px rgba(70, 55, 190, 0.14);
         }
 
-        .mx-studio::before {
-          content: "";
-          position: absolute;
-          inset: 0;
-          border-radius: inherit;
-          padding: 1.6px;
-          background: linear-gradient(
-            120deg,
-            #7852f5,
-            #28b0ff,
-            #ff78c4,
-            #7852f5
-          );
-          background-size: 300% 100%;
-          -webkit-mask:
-            linear-gradient(#000 0 0) content-box,
-            linear-gradient(#000 0 0);
-          -webkit-mask-composite: xor;
-          mask:
-            linear-gradient(#000 0 0) content-box exclude,
-            linear-gradient(#000 0 0);
-          opacity: 0.25;
-          transition: opacity 0.35s ease;
-          animation: mxFlow 6s linear infinite;
-          pointer-events: none;
-        }
+        .ix-title h1 { margin: 0; font-size: 22px; font-weight: 900; line-height: 1.6; }
+        .ix-title p { margin: 4px 0 14px; font-size: 14px; color: var(--muted); }
 
-        .mx-studio.focus {
-          box-shadow:
-            0 28px 70px rgba(120, 82, 245, 0.34),
-            inset 0 1px 0 rgba(255, 255, 255, 0.9);
-        }
-
-        .mx-studio.focus::before {
-          opacity: 0.95;
-        }
-
-        .mx-field {
-          position: relative;
-        }
-
-        .mx-field textarea {
-          width: 100%;
-          min-height: 118px;
-          max-height: 280px;
-          resize: none;
-          border: 0;
-          outline: 0;
-          padding: 8px 6px;
-          background: transparent;
-          font-size: 17px;
-          font-weight: 500;
-          line-height: 2;
-          color: var(--ink);
-          text-align: start;
-        }
-
-        .mx-field textarea:disabled {
-          opacity: 0.55;
-        }
-
-        .mx-ph {
-          position: absolute;
-          inset: 8px 6px auto 6px;
-          pointer-events: none;
-          display: flex;
-          flex-direction: column;
-          gap: 2px;
-        }
-
-        .mx-ph-title {
-          font-size: 17px;
-          font-weight: 800;
-          line-height: 2;
-          color: rgba(29, 26, 61, 0.78);
-        }
-
-        .mx-ph-hint {
-          font-size: 14.5px;
-          font-weight: 500;
-          line-height: 1.9;
-          color: rgba(29, 26, 61, 0.45);
-          animation: mxTextIn 0.6s ease both;
-        }
-
-        .mx-tools {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          margin-top: 6px;
-          padding-top: 10px;
-          border-top: 1px dashed rgba(120, 82, 245, 0.2);
-        }
-
-        .mx-spacer {
-          flex: 1;
-        }
-
-        .mx-chip-btn {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          height: 36px;
-          padding: 0 13px;
-          border-radius: 999px;
-          border: 1px solid rgba(120, 82, 245, 0.2);
-          background: rgba(120, 82, 245, 0.08);
-          font-size: 12.5px;
-          font-weight: 700;
-          color: var(--violet-d);
-          cursor: pointer;
-          transition: transform 0.2s ease, background 0.2s ease;
-        }
-
-        .mx-chip-btn svg {
-          width: 17px;
-          height: 17px;
-        }
-
-        .mx-chip-btn:hover svg {
-          animation: mxWiggle 0.6s ease;
-        }
-
-        .mx-chip-btn:active {
-          transform: scale(0.93);
-        }
-
-        .mx-chip-btn:disabled {
-          opacity: 0.45;
-          cursor: default;
-        }
-
-        .mx-chip-quiet {
-          padding: 0 10px;
-          color: rgba(29, 26, 61, 0.55);
-          background: rgba(29, 26, 61, 0.05);
-          border-color: rgba(29, 26, 61, 0.1);
-        }
-
-        .mx-count {
-          position: relative;
-          width: 30px;
-          height: 30px;
+        /* ---- tabs ---- */
+        .ix-tabs {
           display: grid;
-          place-items: center;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 4px;
+          padding: 5px;
+          border-radius: 20px;
+          background: rgba(255, 255, 255, 0.8);
+          border: 1px solid #fff;
+          box-shadow: 0 8px 22px rgba(70, 55, 190, 0.12);
+        }
+        .ix-tab {
+          height: 42px;
+          border: 0;
+          border-radius: 15px;
+          background: transparent;
+          font-size: 13.5px;
+          font-weight: 800;
+          color: var(--muted);
+          cursor: pointer;
+        }
+        .ix-tab.on {
+          color: #fff;
+          background: linear-gradient(135deg, #6d4cff, #3e7bff);
+          box-shadow: 0 8px 18px rgba(109, 76, 255, 0.35);
         }
 
-        .mx-count svg {
-          position: absolute;
-          inset: 0;
+        /* ---- field ---- */
+        .ix-field { position: relative; margin-top: 4px; }
+        .ix-field textarea {
           width: 100%;
-          height: 100%;
-          transform: rotate(-90deg);
+          min-height: 110px;
+          resize: vertical;
+          padding: 14px 14px 26px;
+          border-radius: 18px;
+          border: 1px solid rgba(109, 76, 255, 0.18);
+          background: #fbfaff;
+          font-size: 16px;
+          line-height: 1.9;
+          outline: 0;
         }
-
-        .mx-count circle {
-          fill: none;
-          stroke-width: 2.4;
-        }
-
-        .mx-count-bg {
-          stroke: rgba(120, 82, 245, 0.15);
-        }
-
-        .mx-count-fg {
-          stroke: #7852f5;
-          stroke-linecap: round;
-          transition: stroke-dashoffset 0.25s ease, stroke 0.25s ease;
-        }
-
-        .mx-count-fg.warn {
-          stroke: #ff4f7b;
-        }
-
-        .mx-count-text {
-          font-size: 11.5px;
+        .ix-field textarea:focus { border-color: #6d4cff; box-shadow: 0 0 0 3px rgba(109, 76, 255, 0.15); }
+        .ix-field textarea:disabled { opacity: 0.6; }
+        .ix-count {
+          position: absolute;
+          left: 12px;
+          bottom: 8px;
+          font-size: 11px;
           font-weight: 700;
-          color: rgba(29, 26, 61, 0.5);
+          color: rgba(27, 23, 64, 0.5);
           font-variant-numeric: tabular-nums;
         }
 
-        .mx-row-label {
-          display: flex;
-          align-items: center;
-          gap: 7px;
-          margin: 16px 2px 9px;
-          font-size: 12.5px;
-          font-weight: 800;
-          color: rgba(29, 26, 61, 0.7);
-        }
+        .ix-label { margin: 16px 2px 8px; font-size: 12.5px; font-weight: 800; color: var(--muted); }
 
-        .mx-row-label svg {
-          width: 16px;
-          height: 16px;
-          color: var(--violet);
-        }
+        .ix-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+        .ix-row::-webkit-scrollbar { display: none; }
 
-        .mx-chips,
-        .mx-styles {
-          display: flex;
-          gap: 8px;
-          overflow-x: auto;
-          padding: 2px 2px 6px;
-          scrollbar-width: none;
-          scroll-snap-type: x proximity;
-        }
-
-        .mx-chips::-webkit-scrollbar,
-        .mx-styles::-webkit-scrollbar {
-          display: none;
-        }
-
-        .mx-chip {
+        .ix-chip {
           flex: 0 0 auto;
-          scroll-snap-align: start;
           height: 34px;
           padding: 0 13px;
           border-radius: 999px;
-          border: 1px solid rgba(120, 82, 245, 0.2);
-          background: rgba(255, 255, 255, 0.85);
-          font-size: 12.5px;
-          font-weight: 600;
-          color: rgba(29, 26, 61, 0.8);
-          cursor: pointer;
-          white-space: nowrap;
-          transition:
-            transform 0.2s ease,
-            background 0.25s ease,
-            color 0.25s ease,
-            box-shadow 0.25s ease;
-        }
-
-        .mx-chip:active {
-          transform: scale(0.94);
-        }
-
-        .mx-chip.on {
-          color: #fff;
-          border-color: transparent;
-          background: linear-gradient(135deg, #7852f5, #b04bff);
-          box-shadow: 0 8px 18px rgba(120, 82, 245, 0.4);
-        }
-
-        .mx-chip:disabled,
-        .mx-style:disabled {
-          opacity: 0.5;
-          cursor: default;
-        }
-
-        .mx-style {
-          flex: 0 0 auto;
-          scroll-snap-align: start;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 5px;
-          width: 78px;
-          padding: 10px 6px 9px;
-          border-radius: 18px;
-          border: 1px solid rgba(120, 82, 245, 0.16);
-          background: rgba(255, 255, 255, 0.85);
-          cursor: pointer;
-          transition:
-            transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1),
-            box-shadow 0.25s ease,
-            background 0.25s ease;
-        }
-
-        .mx-style i {
-          width: 38px;
-          height: 38px;
-          display: grid;
-          place-items: center;
-          border-radius: 13px;
-          font-style: normal;
-          font-size: 20px;
-          background: linear-gradient(
-            135deg,
-            rgba(120, 82, 245, 0.14),
-            rgba(40, 176, 255, 0.14)
-          );
-        }
-
-        .mx-style span {
-          font-size: 11.5px;
-          font-weight: 700;
-          color: rgba(29, 26, 61, 0.8);
-          white-space: nowrap;
-        }
-
-        .mx-style:active {
-          transform: scale(0.94);
-        }
-
-        .mx-style.on {
-          transform: translateY(-2px);
+          border: 1px solid rgba(109, 76, 255, 0.2);
           background: #fff;
-          border-color: transparent;
-          box-shadow:
-            0 0 0 2px #7852f5,
-            0 12px 26px rgba(120, 82, 245, 0.35);
-        }
-
-        .mx-style.on i {
-          background: linear-gradient(135deg, #7852f5, #c25bff);
-        }
-
-        /* ---------- Create button ---------- */
-
-        .mx-create {
-          position: relative;
-          overflow: hidden;
-          width: 100%;
-          height: 58px;
-          margin-top: 14px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 10px;
-          border: 0;
-          border-radius: 20px;
-          font-size: 18px;
-          font-weight: 900;
-          color: #fff;
-          cursor: pointer;
-          background: linear-gradient(
-            110deg,
-            #6a4df0,
-            #9b4dff 40%,
-            #ff6fb8 75%,
-            #6a4df0
-          );
-          background-size: 250% 100%;
-          box-shadow: 0 16px 34px rgba(106, 77, 240, 0.45);
-          transition:
-            transform 0.2s ease,
-            filter 0.3s ease,
-            box-shadow 0.3s ease;
-          animation: mxFlow 5s linear infinite;
-        }
-
-        .mx-create svg {
-          width: 22px;
-          height: 22px;
-        }
-
-        .mx-create.ready::after {
-          content: "";
-          position: absolute;
-          top: 0;
-          bottom: 0;
-          width: 60px;
-          left: -80px;
-          background: linear-gradient(
-            90deg,
-            transparent,
-            rgba(255, 255, 255, 0.55),
-            transparent
-          );
-          transform: skewX(-20deg);
-          animation: mxSweep 3.2s ease-in-out infinite;
-        }
-
-        .mx-create.ready svg {
-          animation: mxTwinkleIcon 2.4s ease-in-out infinite;
-        }
-
-        .mx-create:active {
-          transform: scale(0.97);
-        }
-
-        .mx-create:disabled {
-          cursor: default;
-          filter: saturate(0.35) brightness(1.05);
-          box-shadow: 0 8px 18px rgba(106, 77, 240, 0.18);
-          animation: none;
-        }
-
-        .mx-kbd {
-          display: none;
-          margin-top: 10px;
-          text-align: center;
-          direction: ltr;
-          font-size: 11px;
-          color: rgba(29, 26, 61, 0.45);
-        }
-
-        @media (hover: hover) and (pointer: fine) {
-          .mx-kbd {
-            display: block;
-          }
-        }
-
-        .mx-spinner {
-          width: 20px;
-          height: 20px;
-          border-radius: 50%;
-          border: 2.5px solid rgba(255, 255, 255, 0.4);
-          border-top-color: #fff;
-          animation: mxSpin 0.8s linear infinite;
-        }
-
-        /* ---------- Error ---------- */
-
-        .mx-error {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 13px 16px;
-          border-radius: 18px;
-          font-size: 13.5px;
-          font-weight: 600;
-          line-height: 1.8;
-          color: #b4234f;
-          background: rgba(255, 255, 255, 0.9);
-          border: 1px solid rgba(255, 93, 122, 0.35);
-          box-shadow: 0 10px 26px rgba(255, 93, 122, 0.18);
-          animation: mxRise 0.4s ease both;
-        }
-
-        .mx-error i {
-          flex: 0 0 auto;
-          width: 26px;
-          height: 26px;
-          display: grid;
-          place-items: center;
-          border-radius: 50%;
-          font-style: normal;
-          font-weight: 900;
-          color: #fff;
-          background: #ff4f7b;
-        }
-
-        /* ---------- Generating ---------- */
-
-        .mx-gen {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 14px;
-          animation: mxRise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-        }
-
-        .mx-gen-canvas {
-          position: relative;
-          width: 100%;
-          max-width: 520px;
-          aspect-ratio: 1 / 1;
-          overflow: hidden;
-          border-radius: 30px;
-          border: 1px solid rgba(255, 255, 255, 0.95);
-          background: linear-gradient(
-            135deg,
-            #e9defe,
-            #cfe3ff,
-            #ffd9ee,
-            #e9defe
-          );
-          background-size: 300% 300%;
-          box-shadow:
-            0 26px 64px rgba(120, 82, 245, 0.34),
-            inset 0 1px 0 rgba(255, 255, 255, 0.9);
-          animation: mxGradMove 6s ease-in-out infinite;
-        }
-
-        .mx-gen-flow,
-        .mx-gen-aurora {
-          position: absolute;
-          inset: 0;
-        }
-
-        .mx-gen-aurora::before {
-          content: "";
-          position: absolute;
-          left: 50%;
-          top: 50%;
-          width: 150%;
-          height: 150%;
-          margin: -75% 0 0 -75%;
-          background: conic-gradient(
-            from 0deg,
-            rgba(120, 82, 245, 0),
-            rgba(120, 82, 245, 0.45),
-            rgba(40, 176, 255, 0),
-            rgba(255, 120, 196, 0.5),
-            rgba(120, 82, 245, 0)
-          );
-          animation: mxSpin 9s linear infinite;
-        }
-
-        .mx-scan {
-          position: absolute;
-          left: 0;
-          right: 0;
-          height: 90px;
-          top: -90px;
-          background: linear-gradient(
-            to bottom,
-            rgba(255, 255, 255, 0),
-            rgba(255, 255, 255, 0.7),
-            rgba(255, 255, 255, 0)
-          );
-          animation: mxScan 2.8s ease-in-out infinite;
-        }
-
-        .mx-fl {
-          position: absolute;
-          font-style: normal;
-          color: #fff;
-          text-shadow: 0 0 14px rgba(120, 82, 245, 0.9);
-          animation: mxFloat 4s ease-in-out infinite;
-        }
-
-        .mx-fl.f1 {
-          left: 14%;
-          top: 22%;
-          font-size: 18px;
-        }
-        .mx-fl.f2 {
-          right: 16%;
-          top: 18%;
-          font-size: 12px;
-          animation-delay: 0.8s;
-        }
-        .mx-fl.f3 {
-          left: 22%;
-          top: 62%;
-          font-size: 13px;
-          animation-delay: 1.6s;
-        }
-        .mx-fl.f4 {
-          right: 20%;
-          top: 56%;
-          font-size: 20px;
-          animation-delay: 0.4s;
-        }
-        .mx-fl.f5 {
-          left: 48%;
-          top: 12%;
-          font-size: 10px;
-          animation-delay: 2.2s;
-        }
-        .mx-fl.f6 {
-          right: 40%;
-          top: 70%;
-          font-size: 11px;
-          animation-delay: 1.2s;
-        }
-
-        .mx-orb {
-          position: absolute;
-          left: 50%;
-          top: 42%;
-          width: 120px;
-          height: 120px;
-          margin: -60px 0 0 -60px;
-        }
-
-        .mx-orb-core {
-          position: absolute;
-          inset: 28px;
-          border-radius: 50%;
-          background: radial-gradient(
-            circle at 32% 28%,
-            #fff,
-            #c9b6ff 40%,
-            #7852f5 75%,
-            #4a35d0
-          );
-          box-shadow:
-            0 0 40px rgba(120, 82, 245, 0.7),
-            0 14px 30px rgba(74, 53, 208, 0.45);
-          animation: mxBreath 2.4s ease-in-out infinite;
-        }
-
-        .mx-orb-ring {
-          position: absolute;
-          inset: 0;
-          border-radius: 50%;
-          border: 1.5px solid rgba(120, 82, 245, 0.5);
-          animation: mxRing 2.8s ease-out infinite;
-        }
-
-        .mx-orb-ring.r2 {
-          animation-delay: 0.9s;
-        }
-
-        .mx-orb-ring.r3 {
-          animation-delay: 1.8s;
-        }
-
-        .mx-gen-info {
-          position: absolute;
-          left: 16px;
-          right: 16px;
-          bottom: 16px;
-          padding: 13px 15px 12px;
-          border-radius: 20px;
-          background: rgba(255, 255, 255, 0.78);
-          border: 1px solid rgba(255, 255, 255, 0.95);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
-          box-shadow: 0 10px 26px rgba(86, 66, 200, 0.2);
-        }
-
-        .mx-stage {
-          font-size: 14.5px;
-          font-weight: 800;
-          color: var(--violet-d);
-          animation: mxTextIn 0.5s ease both;
-        }
-
-        .mx-bar {
-          height: 7px;
-          margin: 9px 0 7px;
-          overflow: hidden;
-          border-radius: 6px;
-          background: rgba(120, 82, 245, 0.15);
-        }
-
-        .mx-bar span {
-          display: block;
-          height: 100%;
-          border-radius: 6px;
-          background: linear-gradient(90deg, #7852f5, #ff78c4, #28b0ff);
-          background-size: 200% 100%;
-          transition: width 0.4s linear;
-          animation: mxFlow 2s linear infinite;
-        }
-
-        .mx-gen-meta {
-          display: flex;
-          justify-content: space-between;
-          font-size: 11.5px;
-          font-weight: 600;
-          color: rgba(29, 26, 61, 0.6);
-          font-variant-numeric: tabular-nums;
-        }
-
-        .mx-gen-prompt {
-          width: 100%;
-          max-width: 520px;
-          padding: 10px 14px;
-          border-radius: 16px;
-          font-size: 13px;
-          line-height: 1.9;
-          text-align: start;
-          color: rgba(29, 26, 61, 0.78);
-          background: rgba(255, 255, 255, 0.6);
-          border: 1px solid rgba(255, 255, 255, 0.9);
-          display: -webkit-box;
-          -webkit-line-clamp: 2;
-          -webkit-box-orient: vertical;
-          overflow: hidden;
-        }
-
-        .mx-cancel {
-          height: 36px;
-          padding: 0 18px;
-          border-radius: 999px;
-          border: 1px solid rgba(29, 26, 61, 0.15);
-          background: rgba(255, 255, 255, 0.7);
           font-size: 12.5px;
           font-weight: 700;
-          color: rgba(29, 26, 61, 0.7);
+          color: rgba(27, 23, 64, 0.8);
           cursor: pointer;
         }
+        .ix-chip.on { color: #fff; border-color: transparent; background: linear-gradient(135deg, #6d4cff, #3e7bff); }
+        .ix-chip:disabled { opacity: 0.5; }
 
-        /* ---------- Result ---------- */
-
-        .mx-result {
+        .ix-styles { gap: 8px; }
+        .ix-style {
+          flex: 0 0 auto;
+          width: 76px;
+          padding: 9px 6px 8px;
           display: flex;
           flex-direction: column;
-          gap: 12px;
-          scroll-margin-top: 70px;
-          animation: mxRise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-        }
-
-        .mx-frame {
-          position: relative;
-          width: 100%;
-          max-width: 560px;
-          margin: 0 auto;
-        }
-
-        .mx-frame-glow {
-          position: absolute;
-          inset: 6% 4% -4%;
-          border-radius: 36px;
-          background: linear-gradient(135deg, #7852f5, #28b0ff, #ff78c4);
-          opacity: 0.55;
-          animation: mxGlow 4s ease-in-out infinite alternate;
-        }
-
-        .mx-frame-inner {
-          position: relative;
-          overflow: hidden;
-          border-radius: 30px;
-          padding: 7px;
-          background: rgba(255, 255, 255, 0.92);
-          border: 1px solid rgba(255, 255, 255, 1);
-          box-shadow: 0 26px 60px rgba(60, 40, 170, 0.32);
-          min-height: 200px;
-        }
-
-        .mx-img {
-          display: block;
-          width: 100%;
-          height: auto;
-          border-radius: 24px;
-          opacity: 0;
-          filter: blur(22px) saturate(1.4);
-          transform: scale(1.06);
-          transition:
-            opacity 0.8s ease,
-            filter 1s ease,
-            transform 1s cubic-bezier(0.2, 0.8, 0.2, 1);
-          cursor: zoom-in;
-        }
-
-        .mx-img.in {
-          opacity: 1;
-          filter: blur(0) saturate(1);
-          transform: scale(1);
-        }
-
-        .mx-shine {
-          position: absolute;
-          top: 0;
-          bottom: 0;
-          width: 90px;
-          left: -120px;
-          pointer-events: none;
-          background: linear-gradient(
-            90deg,
-            transparent,
-            rgba(255, 255, 255, 0.6),
-            transparent
-          );
-          transform: skewX(-20deg);
-          animation: mxSweepOnce 1.3s ease 0.35s 1 both;
-        }
-
-        .mx-badge {
-          position: absolute;
-          left: 16px;
-          bottom: 16px;
-          display: inline-flex;
           align-items: center;
-          gap: 6px;
-          padding: 6px 11px;
-          border-radius: 999px;
-          font-size: 10.5px;
-          font-weight: 800;
-          letter-spacing: 0.4px;
-          color: #fff;
-          direction: ltr;
-          background: rgba(29, 26, 61, 0.45);
-          backdrop-filter: blur(8px);
-          -webkit-backdrop-filter: blur(8px);
+          gap: 4px;
+          border-radius: 16px;
+          border: 1px solid rgba(109, 76, 255, 0.16);
+          background: #fff;
+          cursor: pointer;
         }
+        .ix-style i { font-style: normal; font-size: 20px; }
+        .ix-style span { font-size: 11px; font-weight: 700; white-space: nowrap; }
+        .ix-style.on { border: 2px solid #6d4cff; background: #f6f2ff; }
+        .ix-style:disabled { opacity: 0.5; }
 
-        .mx-badge svg {
-          width: 13px;
-          height: 13px;
-        }
-
-        .mx-burst {
-          position: absolute;
-          left: 50%;
-          top: 50%;
-          width: 0;
-          height: 0;
-          pointer-events: none;
-        }
-
-        .mx-burst i {
-          position: absolute;
-          left: 0;
-          top: 0;
-          width: var(--s);
-          height: var(--s);
-          border-radius: 50%;
-          background: radial-gradient(circle, #fff, #ffd1ef 45%, #a98bff);
-          box-shadow: 0 0 12px rgba(160, 120, 255, 0.9);
-          opacity: 0;
-          animation: mxBurst 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-        }
-
-        .mx-actions {
-          display: flex;
-          gap: 10px;
+        /* ---- buttons ---- */
+        .ix-primary {
           width: 100%;
-          max-width: 560px;
-          margin: 0 auto;
-        }
-
-        .mx-act {
-          flex: 1;
-          height: 52px;
+          height: 54px;
+          margin-top: 16px;
           display: flex;
           align-items: center;
           justify-content: center;
-          gap: 8px;
+          gap: 9px;
+          border: 0;
           border-radius: 18px;
-          border: 1px solid rgba(255, 255, 255, 0.95);
-          background: rgba(255, 255, 255, 0.82);
-          box-shadow: 0 8px 22px rgba(86, 66, 200, 0.16);
-          font-size: 14px;
-          font-weight: 800;
-          color: var(--violet-d);
-          cursor: pointer;
-          transition: transform 0.2s ease;
-        }
-
-        .mx-act svg {
-          width: 19px;
-          height: 19px;
-        }
-
-        .mx-act:active {
-          transform: scale(0.95);
-        }
-
-        .mx-act:disabled {
-          opacity: 0.5;
-        }
-
-        .mx-act-main {
-          flex: 1.4;
-          color: #fff;
-          border-color: transparent;
-          background: linear-gradient(135deg, #6a4df0, #b04bff);
-          box-shadow: 0 12px 26px rgba(106, 77, 240, 0.42);
-        }
-
-        .mx-actions-small .mx-act {
-          height: 46px;
-          flex-direction: column;
-          gap: 2px;
-          font-size: 11.5px;
-          border-radius: 16px;
-        }
-
-        .mx-actions-small .mx-act svg {
-          width: 17px;
-          height: 17px;
-        }
-
-        .mx-used {
-          width: 100%;
-          max-width: 560px;
-          margin: 0 auto;
-          padding: 12px 15px 13px;
-          border-radius: 20px;
-          background: rgba(255, 255, 255, 0.78);
-          border: 1px solid rgba(255, 255, 255, 0.95);
-          box-shadow: 0 8px 22px rgba(86, 66, 200, 0.14);
-        }
-
-        .mx-used-top {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          margin-bottom: 4px;
-          font-size: 11.5px;
-          font-weight: 800;
-          color: var(--violet-d);
-        }
-
-        .mx-used-top em {
-          font-style: normal;
-          padding: 3px 10px;
-          border-radius: 999px;
-          background: rgba(120, 82, 245, 0.12);
-        }
-
-        .mx-used p {
-          margin: 0;
-          font-size: 14px;
-          font-weight: 500;
-          line-height: 1.95;
-          text-align: start;
-          color: var(--ink);
-        }
-
-        /* ---------- Sections ---------- */
-
-        .mx-section {
-          animation: mxRise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.3s both;
-          scroll-margin-top: 70px;
-        }
-
-        .mx-sec-head {
-          display: flex;
-          align-items: baseline;
-          justify-content: space-between;
-          margin: 0 4px 12px;
-        }
-
-        .mx-sec-head h2 {
-          margin: 0;
           font-size: 17px;
           font-weight: 900;
-          color: var(--ink);
-        }
-
-        .mx-sec-head span {
-          font-size: 12px;
-          font-weight: 600;
-          color: rgba(29, 26, 61, 0.55);
-        }
-
-        .mx-ideas {
-          display: grid;
-          grid-template-columns: repeat(2, 1fr);
-          gap: 12px;
-        }
-
-        @media (min-width: 640px) {
-          .mx-ideas {
-            grid-template-columns: repeat(4, 1fr);
-          }
-        }
-
-        .mx-idea {
-          position: relative;
-          overflow: hidden;
-          min-height: 150px;
-          padding: 14px 13px 13px;
-          display: flex;
-          flex-direction: column;
-          gap: 5px;
-          text-align: start;
-          border-radius: 22px;
-          border: 1px solid rgba(255, 255, 255, 0.95);
-          background:
-            linear-gradient(
-              160deg,
-              rgba(255, 255, 255, 0.92),
-              rgba(255, 255, 255, 0.7)
-            );
-          box-shadow: 0 10px 26px rgba(86, 66, 200, 0.16);
+          color: #fff;
+          background: linear-gradient(135deg, #5a3df0, #3e7bff);
+          box-shadow: 0 12px 26px rgba(90, 61, 240, 0.35);
           cursor: pointer;
-          animation: mxRise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-          transition:
-            transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1),
-            box-shadow 0.3s ease;
         }
+        .ix-primary svg { width: 20px; height: 20px; }
+        .ix-primary:disabled { opacity: 0.5; box-shadow: none; cursor: default; }
 
-        .mx-idea::before {
-          content: "";
-          position: absolute;
-          width: 120px;
-          height: 120px;
-          left: -34px;
-          bottom: -44px;
-          border-radius: 50%;
-          background: linear-gradient(135deg, var(--from), var(--to));
-          opacity: 0.28;
-          transition: opacity 0.3s ease, transform 0.4s ease;
-        }
-
-        .mx-idea:hover::before,
-        .mx-idea:active::before {
-          opacity: 0.5;
-          transform: scale(1.25);
-        }
-
-        .mx-idea:hover {
-          transform: translateY(-3px);
-          box-shadow: 0 16px 34px rgba(86, 66, 200, 0.26);
-        }
-
-        .mx-idea:active {
-          transform: scale(0.96);
-        }
-
-        .mx-idea:disabled {
-          opacity: 0.55;
-          cursor: default;
-        }
-
-        .mx-idea-emoji {
-          position: relative;
-          width: 40px;
-          height: 40px;
-          display: grid;
-          place-items: center;
-          border-radius: 14px;
-          font-style: normal;
-          font-size: 22px;
-          background: linear-gradient(135deg, var(--from), var(--to));
-          box-shadow: 0 8px 16px rgba(60, 40, 170, 0.25);
-        }
-
-        .mx-idea b {
-          position: relative;
-          margin-top: 5px;
-          font-size: 14px;
-          font-weight: 900;
-          color: var(--ink);
-        }
-
-        .mx-idea span {
-          position: relative;
-          font-size: 11.5px;
-          line-height: 1.8;
-          color: rgba(29, 26, 61, 0.62);
-          display: -webkit-box;
-          -webkit-line-clamp: 3;
-          -webkit-box-orient: vertical;
-          overflow: hidden;
-        }
-
-        /* ---------- History ---------- */
-
-        .mx-empty {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 8px;
-          padding: 24px 18px;
-          text-align: center;
-          border-radius: 24px;
-          border: 1.5px dashed rgba(120, 82, 245, 0.35);
-          background: rgba(255, 255, 255, 0.5);
-        }
-
-        .mx-empty i {
-          font-style: normal;
-          font-size: 30px;
-          animation: mxFloat 3.6s ease-in-out infinite;
-        }
-
-        .mx-empty p {
-          margin: 0;
-          max-width: 300px;
+        .ix-ghost {
+          height: 36px;
+          margin-top: 10px;
+          padding: 0 18px;
+          border-radius: 999px;
+          border: 1px solid rgba(27, 23, 64, 0.15);
+          background: #fff;
           font-size: 13px;
-          font-weight: 500;
-          line-height: 1.9;
-          color: rgba(29, 26, 61, 0.62);
-        }
-
-        .mx-history {
-          display: flex;
-          gap: 10px;
-          overflow-x: auto;
-          padding: 4px 2px 10px;
-          scrollbar-width: none;
-        }
-
-        .mx-history::-webkit-scrollbar {
-          display: none;
-        }
-
-        .mx-thumb {
-          flex: 0 0 auto;
-          width: 96px;
-          height: 96px;
-          padding: 0;
-          overflow: hidden;
-          border-radius: 20px;
-          border: 2px solid rgba(255, 255, 255, 0.95);
-          background: rgba(255, 255, 255, 0.7);
-          box-shadow: 0 8px 20px rgba(86, 66, 200, 0.2);
+          font-weight: 700;
           cursor: pointer;
-          transition: transform 0.2s ease, box-shadow 0.25s ease;
         }
 
-        .mx-thumb img {
-          width: 100%;
-          height: 100%;
-          display: block;
-          object-fit: cover;
-        }
-
-        .mx-thumb:active {
-          transform: scale(0.94);
-        }
-
-        .mx-thumb.active {
-          border-color: #7852f5;
-          box-shadow:
-            0 0 0 2px rgba(120, 82, 245, 0.35),
-            0 12px 26px rgba(120, 82, 245, 0.4);
-        }
-
-        .mx-foot {
+        .ix-act {
+          flex: 1;
+          height: 48px;
           display: flex;
           align-items: center;
           justify-content: center;
           gap: 7px;
-          padding-top: 4px;
-          font-size: 11px;
+          border-radius: 16px;
+          border: 1px solid #fff;
+          background: #fff;
+          box-shadow: 0 6px 16px rgba(86, 66, 200, 0.14);
+          font-size: 14px;
+          font-weight: 800;
+          color: #4a36d6;
+          cursor: pointer;
+        }
+        .ix-act svg { width: 18px; height: 18px; }
+        .ix-act-main { color: #fff; border: 0; background: linear-gradient(135deg, #6d4cff, #b04bff); }
+
+        /* ---- loading ---- */
+        .ix-loading {
+          margin-top: 16px;
+          padding: 14px;
+          border-radius: 20px;
+          background: #f6f2ff;
+          border: 1px solid rgba(109, 76, 255, 0.15);
+        }
+        .ix-loading-top { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 800; color: #4a36d6; }
+        .ix-loading-top > span:nth-child(2) { flex: 1; }
+        .ix-sec { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+        .ix-bar { height: 6px; margin-top: 12px; border-radius: 6px; overflow: hidden; background: rgba(109, 76, 255, 0.15); }
+        .ix-bar span { display: block; height: 100%; background: linear-gradient(90deg, #6d4cff, #3e7bff); transition: width 0.6s linear; }
+        .ix-spinner {
+          width: 18px; height: 18px; border-radius: 50%;
+          border: 2.5px solid rgba(109, 76, 255, 0.25); border-top-color: #6d4cff;
+          animation: ixSpin 0.8s linear infinite;
+        }
+
+        /* ---- errors & notes ---- */
+        .ix-error {
+          margin-top: 14px;
+          padding: 12px 14px;
+          border-radius: 16px;
+          font-size: 13px;
           font-weight: 700;
-          letter-spacing: 1.5px;
-          color: rgba(29, 26, 61, 0.45);
-          direction: ltr;
+          line-height: 1.8;
+          color: #b4234f;
+          background: #fff5f7;
+          border: 1px solid rgba(255, 93, 122, 0.35);
         }
+        .ix-note { margin: 10px 2px 0; font-size: 12.5px; line-height: 1.9; color: var(--muted); }
 
-        .mx-foot svg {
-          width: 14px;
-          height: 14px;
+        /* ---- result ---- */
+        .ix-result { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }
+        .ix-result img { width: 100%; height: auto; display: block; border-radius: 22px; cursor: zoom-in; }
+        .ix-result .ix-actions { display: flex; gap: 10px; }
+
+        /* ---- drop / upload ---- */
+        .ix-drop {
+          position: relative;
+          display: block;
+          min-height: 180px;
+          margin-top: 4px;
+          border-radius: 22px;
+          border: 1.5px dashed rgba(109, 76, 255, 0.4);
+          background: #fbfaff;
+          overflow: hidden;
+          cursor: pointer;
         }
+        .ix-drop input, .ix-link input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+        .ix-drop img { width: 100%; height: auto; max-height: 420px; object-fit: contain; display: block; }
+        .ix-drop-empty {
+          height: 180px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          color: #4a36d6;
+        }
+        .ix-drop-empty svg { width: 30px; height: 30px; }
+        .ix-drop-empty b { font-size: 15px; font-weight: 900; }
+        .ix-drop-empty small { font-size: 12px; color: var(--muted); }
 
-        /* ---------- Viewer ---------- */
+        .ix-link {
+          position: relative;
+          margin-top: 14px;
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          font-size: 13px;
+          font-weight: 800;
+          color: #4a36d6;
+          cursor: pointer;
+        }
+        .ix-link svg { width: 17px; height: 17px; }
 
-        .mx-viewer {
+        /* ---- video ---- */
+        .ix-video { border-radius: 20px; overflow: hidden; background: #000; }
+        .ix-video video { display: block; width: 100%; max-height: 420px; }
+        .ix-meta { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+        .ix-trim { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+        .ix-trim label { display: grid; grid-template-columns: 44px 1fr 56px; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 800; }
+        .ix-trim b { font-size: 12px; text-align: end; font-variant-numeric: tabular-nums; }
+        .ix-trim input[type="range"] { width: 100%; accent-color: #6d4cff; }
+
+        /* ---- gallery ---- */
+        .ix-sec-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+        .ix-sec-head h2 { margin: 0; font-size: 17px; font-weight: 900; }
+        .ix-sec-head span { font-size: 12px; font-weight: 700; color: var(--muted); }
+        .ix-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .ix-thumb {
+          aspect-ratio: 1 / 1;
+          padding: 0;
+          overflow: hidden;
+          border-radius: 16px;
+          border: 1px solid #fff;
+          background: #f1edff;
+          cursor: pointer;
+        }
+        .ix-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .ix-empty {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 8px;
+          padding: 24px 16px;
+          border-radius: 20px;
+          border: 1.5px dashed rgba(109, 76, 255, 0.3);
+          color: var(--muted);
+          text-align: center;
+        }
+        .ix-empty svg { width: 28px; height: 28px; color: #6d4cff; }
+        .ix-empty p { margin: 0; font-size: 13px; line-height: 1.9; }
+
+        /* ---- viewer ---- */
+        .ix-viewer {
           position: fixed;
           inset: 0;
           z-index: 60;
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: 54px 14px 90px;
-          background: rgba(20, 14, 52, 0.86);
-          backdrop-filter: blur(10px);
-          -webkit-backdrop-filter: blur(10px);
-          animation: mxFadeIn 0.3s ease both;
+          padding: 60px 14px 96px;
+          background: rgba(20, 14, 52, 0.92);
         }
-
-        .mx-viewer img {
-          max-width: 100%;
-          max-height: 100%;
-          border-radius: 18px;
-          box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
-          animation: mxZoomIn 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-        }
-
-        .mx-viewer-close {
+        .ix-viewer img { max-width: 100%; max-height: 100%; border-radius: 16px; }
+        .ix-viewer-x {
           position: absolute;
           top: calc(env(safe-area-inset-top, 0px) + 12px);
           right: 14px;
-          width: 42px;
-          height: 42px;
-          display: grid;
-          place-items: center;
+          width: 40px; height: 40px;
+          display: grid; place-items: center;
           border-radius: 50%;
-          border: 1px solid rgba(255, 255, 255, 0.3);
-          background: rgba(255, 255, 255, 0.16);
-          color: #fff;
-          cursor: pointer;
-        }
-
-        .mx-viewer-close svg {
-          width: 20px;
-          height: 20px;
-        }
-
-        .mx-viewer-dl {
-          position: absolute;
-          bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
-          left: 50%;
-          transform: translateX(-50%);
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          height: 48px;
-          padding: 0 26px;
           border: 0;
-          border-radius: 999px;
-          font-size: 14px;
-          font-weight: 800;
+          background: rgba(255, 255, 255, 0.18);
           color: #fff;
-          background: linear-gradient(135deg, #6a4df0, #b04bff);
-          box-shadow: 0 12px 28px rgba(106, 77, 240, 0.5);
           cursor: pointer;
         }
-
-        .mx-viewer-dl svg {
-          width: 18px;
-          height: 18px;
+        .ix-viewer-x svg { width: 20px; height: 20px; }
+        .ix-viewer-bar {
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+          display: flex;
+          gap: 10px;
+          max-width: 420px;
+          margin: 0 auto;
         }
+        .ix-viewer-bar .ix-act { color: #fff; border-color: transparent; background: rgba(255, 255, 255, 0.16); box-shadow: none; }
+        .ix-viewer-bar .ix-act-main { background: linear-gradient(135deg, #6d4cff, #b04bff); }
 
-        /* ---------- Toast ---------- */
-
-        .mx-toast {
+        /* ---- dock ---- */
+        .ix-dock {
           position: fixed;
           left: 50%;
-          bottom: calc(env(safe-area-inset-bottom, 0px) + 26px);
+          bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+          transform: translateX(-50%);
+          z-index: 30;
+          display: flex;
+          gap: 4px;
+          padding: 6px;
+          border-radius: 24px;
+          background: rgba(255, 255, 255, 0.96);
+          border: 1px solid #fff;
+          box-shadow: 0 16px 40px rgba(60, 45, 170, 0.25);
+        }
+        .ix-dock a {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 3px;
+          min-width: 78px;
+          padding: 8px 12px;
+          border-radius: 18px;
+          font-size: 11.5px;
+          font-weight: 800;
+          color: #4a36d6;
+        }
+        .ix-dock a svg { width: 22px; height: 22px; }
+        .ix-dock a.on { background: linear-gradient(135deg, #6d4cff, #3e7bff); color: #fff; }
+
+        /* ---- toast ---- */
+        .ix-toast {
+          position: fixed;
+          left: 50%;
+          bottom: calc(96px + env(safe-area-inset-bottom, 0px));
           z-index: 80;
           transform: translateX(-50%);
-          padding: 11px 20px;
+          padding: 10px 18px;
           border-radius: 999px;
           font-size: 13px;
           font-weight: 700;
           color: #fff;
-          background: rgba(29, 26, 61, 0.88);
-          box-shadow: 0 12px 30px rgba(20, 14, 52, 0.4);
-          animation: mxToast 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+          background: rgba(27, 23, 64, 0.92);
+          white-space: nowrap;
         }
 
-        /* ---------- Keyframes ---------- */
+        @keyframes ixSpin { to { transform: rotate(360deg); } }
 
-        @keyframes mxRise {
-          from {
-            opacity: 0;
-            transform: translateY(22px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @keyframes mxFadeDown {
-          from {
-            opacity: 0;
-            transform: translateY(-14px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @keyframes mxFadeIn {
-          from {
-            opacity: 0;
-          }
-          to {
-            opacity: 1;
-          }
-        }
-
-        @keyframes mxZoomIn {
-          from {
-            opacity: 0;
-            transform: scale(0.9);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1);
-          }
-        }
-
-        @keyframes mxTextIn {
-          from {
-            opacity: 0;
-            transform: translateY(8px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @keyframes mxToast {
-          from {
-            opacity: 0;
-            transform: translate(-50%, 14px);
-          }
-          to {
-            opacity: 1;
-            transform: translate(-50%, 0);
-          }
-        }
-
-        @keyframes mxDriftA {
-          from {
-            transform: translate3d(0, 0, 0) scale(1);
-          }
-          to {
-            transform: translate3d(70px, 50px, 0) scale(1.15);
-          }
-        }
-
-        @keyframes mxDriftB {
-          from {
-            transform: translate3d(0, 0, 0) scale(1.1);
-          }
-          to {
-            transform: translate3d(-60px, -70px, 0) scale(0.95);
-          }
-        }
-
-        @keyframes mxTwinkle {
-          0%,
-          100% {
-            opacity: 0.25;
-            transform: scale(0.8) rotate(0deg);
-          }
-          50% {
-            opacity: 1;
-            transform: scale(1.2) rotate(20deg);
-          }
-        }
-
-        @keyframes mxTwinkleIcon {
-          0%,
-          100% {
-            transform: scale(1) rotate(0deg);
-          }
-          50% {
-            transform: scale(1.18) rotate(14deg);
-          }
-        }
-
-        @keyframes mxFlow {
-          from {
-            background-position: 0% 50%;
-          }
-          to {
-            background-position: 250% 50%;
-          }
-        }
-
-        @keyframes mxGradMove {
-          0%,
-          100% {
-            background-position: 0% 50%;
-          }
-          50% {
-            background-position: 100% 50%;
-          }
-        }
-
-        @keyframes mxSweep {
-          0%,
-          55% {
-            left: -80px;
-          }
-          100% {
-            left: 120%;
-          }
-        }
-
-        @keyframes mxSweepOnce {
-          from {
-            left: -120px;
-          }
-          to {
-            left: 120%;
-          }
-        }
-
-        @keyframes mxPulse {
-          0% {
-            box-shadow: 0 0 0 0 rgba(120, 82, 245, 0.55);
-          }
-          100% {
-            box-shadow: 0 0 0 10px rgba(120, 82, 245, 0);
-          }
-        }
-
-        @keyframes mxSpin {
-          to {
-            transform: rotate(360deg);
-          }
-        }
-
-        @keyframes mxWiggle {
-          0%,
-          100% {
-            transform: rotate(0deg);
-          }
-          25% {
-            transform: rotate(-18deg);
-          }
-          75% {
-            transform: rotate(18deg);
-          }
-        }
-
-        @keyframes mxScan {
-          0% {
-            top: -90px;
-          }
-          100% {
-            top: 100%;
-          }
-        }
-
-        @keyframes mxFloat {
-          0%,
-          100% {
-            transform: translateY(0) scale(0.9);
-            opacity: 0.4;
-          }
-          50% {
-            transform: translateY(-14px) scale(1.15);
-            opacity: 1;
-          }
-        }
-
-        @keyframes mxBreath {
-          0%,
-          100% {
-            transform: scale(0.94);
-          }
-          50% {
-            transform: scale(1.1);
-          }
-        }
-
-        @keyframes mxRing {
-          0% {
-            transform: scale(0.5);
-            opacity: 0.9;
-          }
-          100% {
-            transform: scale(1.5);
-            opacity: 0;
-          }
-        }
-
-        @keyframes mxGlow {
-          from {
-            opacity: 0.4;
-            transform: scale(0.98);
-          }
-          to {
-            opacity: 0.7;
-            transform: scale(1.03);
-          }
-        }
-
-        @keyframes mxBurst {
-          0% {
-            opacity: 1;
-            transform: rotate(var(--a)) translateX(0) scale(0.4);
-          }
-          100% {
-            opacity: 0;
-            transform: rotate(var(--a)) translateX(var(--d)) scale(1);
-          }
-        }
-
-        @media (prefers-reduced-motion: reduce) {
-          .mx-root *,
-          .mx-root *::before,
-          .mx-root *::after {
-            animation-duration: 0.01ms !important;
-            animation-iteration-count: 1 !important;
-            scroll-behavior: auto !important;
-          }
+        @media (min-width: 760px) {
+          .ix-grid { grid-template-columns: repeat(5, 1fr); }
         }
       `}</style>
     </div>
