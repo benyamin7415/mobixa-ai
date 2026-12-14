@@ -24,7 +24,6 @@ type StyleOption = {
   id: string;
   label: string;
   icon: string;
-  phrase: string;
 };
 
 type Saved = {
@@ -53,27 +52,28 @@ const MODES: { id: Mode; label: string }[] = [
 ];
 
 const STYLES: StyleOption[] = [
-  { id: "none", label: "بدون سبک", icon: "✦", phrase: "" },
-  { id: "cinematic", label: "سینمایی", icon: "🎬", phrase: "cinematic film still, dramatic lighting, shallow depth of field, ultra detailed" },
-  { id: "anime", label: "انیمه", icon: "🌸", phrase: "anime style, vibrant colors, clean line art, studio quality illustration" },
-  { id: "3d", label: "سه‌بعدی", icon: "🧊", phrase: "3D render, soft studio lighting, smooth materials, highly detailed" },
-  { id: "fantasy", label: "فانتزی", icon: "🐉", phrase: "epic fantasy art, magical atmosphere, intricate details, painterly" },
-  { id: "photo", label: "واقع‌گرایانه", icon: "📷", phrase: "photorealistic, DSLR photo, natural lighting, sharp focus, 85mm lens" },
-  { id: "watercolor", label: "آبرنگ", icon: "🎨", phrase: "watercolor painting, soft washes, delicate textures, paper grain" },
-  { id: "cyberpunk", label: "سایبرپانک", icon: "🌃", phrase: "cyberpunk, neon lights, rainy night city, futuristic, high contrast" },
-  { id: "minimal", label: "مینیمال", icon: "◻️", phrase: "minimalist design, clean composition, soft pastel colors, lots of negative space" },
-  { id: "oil", label: "رنگ روغن", icon: "🖼️", phrase: "oil painting, rich brush strokes, classical composition, museum quality" },
+  { id: "none", label: "بدون سبک", icon: "✦" },
+  { id: "cinematic", label: "سینمایی", icon: "🎬" },
+  { id: "anime", label: "انیمه", icon: "🌸" },
+  { id: "3d", label: "سه‌بعدی", icon: "🧊" },
+  { id: "fantasy", label: "فانتزی", icon: "🐉" },
+  { id: "photo", label: "واقع‌گرایانه", icon: "📷" },
+  { id: "watercolor", label: "آبرنگ", icon: "🎨" },
+  { id: "cyberpunk", label: "سایبرپانک", icon: "🌃" },
+  { id: "minimal", label: "مینیمال", icon: "◻️" },
+  { id: "oil", label: "رنگ روغن", icon: "🖼️" },
 ];
 
-const BOOSTERS = [
-  "نور سینمایی",
-  "جزئیات بالا",
-  "رنگ‌های زنده",
-  "پس‌زمینه‌ی تار",
-  "کیفیت ۴K",
-  "نور طلایی غروب",
+const BOOSTERS: { id: string; label: string }[] = [
+  { id: "cinematic-light", label: "نور سینمایی" },
+  { id: "detail", label: "جزئیات بالا" },
+  { id: "vivid", label: "رنگ‌های زنده" },
+  { id: "bokeh", label: "پس‌زمینه‌ی تار" },
+  { id: "4k", label: "کیفیت ۴K" },
+  { id: "golden-hour", label: "نور طلایی غروب" },
+  { id: "wide-angle", label: "زاویه‌ی وسیع" },
+  { id: "dreamy", label: "فضای رویایی" },
 ];
-
 const STAGES = [
   "ایده‌ات رو درک می‌کنم",
   "رنگ‌ها رو انتخاب می‌کنم",
@@ -96,16 +96,6 @@ function fmtTime(sec: number) {
   const m = Math.floor(s / 60);
   const r = String(s % 60).padStart(2, "0");
   return toFa(`${m}:${r}`);
-}
-
-/* سبک انتخاب‌شده به انتهای ایده اضافه می‌شود (فرمت درخواست همان قبلی است) */
-function buildFinalPrompt(text: string, styleId: string): string {
-  const style = STYLES.find((item) => item.id === styleId);
-  if (!style || !style.phrase) {
-    return text.slice(0, MAX_LEN);
-  }
-  const suffix = `. Style: ${style.phrase}`;
-  return `${text.slice(0, MAX_LEN - suffix.length)}${suffix}`;
 }
 
 function newId() {
@@ -231,6 +221,7 @@ export default function ImageLab() {
   /* ---- ساخت تصویر ---- */
   const [prompt, setPrompt] = useState("");
   const [styleId, setStyleId] = useState("none");
+  const [boosters, setBoosters] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [image, setImage] = useState<string | null>(null);
@@ -410,7 +401,7 @@ export default function ImageLab() {
       const res = await fetch("/api/image", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt: buildFinalPrompt(text, styleId) }),
+        body: JSON.stringify({ prompt: text, style: styleId, boosters }),
         signal: controller.signal,
       });
       const data = await res.json();
@@ -555,30 +546,28 @@ export default function ImageLab() {
               <div className="ix-label">افزودنی‌ها</div>
               <div className="ix-row">
                 {BOOSTERS.map((item) => {
-                  const on = prompt.includes(item);
-                  return (
-                    <button
-                      key={item}
-                      type="button"
-                      disabled={loading}
-                      className={`ix-chip${on ? " on" : ""}`}
-                      onClick={() =>
-                        setPrompt((old) => {
-                          const cur = old.trim();
-                          if (cur.includes(item)) {
-                            return cur.replace(new RegExp(`[،,]?\\s*${item}`), "").replace(/^[،,\s]+/, "");
-                          }
-                          const next = cur ? `${cur}، ${item}` : item;
-                          return next.length > MAX_LEN ? old : next;
-                        })
-                      }
-                    >
-                      {on ? "✓ " : "+ "}
-                      {item}
-                    </button>
-                  );
-                })}
-              </div>
+                const on = boosters.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    disabled={loading}
+                    className={`ix-chip${on ? " on" : ""}`}
+                    aria-pressed={on}
+                    onClick={() =>
+                      setBoosters((old) =>
+                        old.includes(item.id)
+                          ? old.filter((x) => x !== item.id)
+                          : [...old, item.id]
+                      )
+                    }
+                  >
+                    {on ? "✓ " : "+ "}
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
 
               <div className="ix-label">سبک</div>
               <div className="ix-row ix-styles" role="radiogroup" aria-label="سبک">
