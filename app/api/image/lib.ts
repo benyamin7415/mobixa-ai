@@ -76,9 +76,7 @@ export function hasPersian(text: string) {
   اگر متن فارسی باشد، با مدل متنی به یک پرامپت انگلیسی دقیق تبدیل می‌شود.
   جزئیات کاربر (اشیا، رنگ، حالت، ترکیب‌بندی) باید حفظ شود.
 */
-export async function toEnglish(ai: any, text: string): Promise<string> {
-  if (!hasPersian(text)) return text;
-
+async function translateOnce(ai: any, text: string): Promise<string> {
   const result = await ai.run(TEXT_MODEL, {
     messages: [
       {
@@ -88,19 +86,37 @@ export async function toEnglish(ai: any, text: string): Promise<string> {
       },
       { role: "user", content: text },
     ],
-    max_completion_tokens: 300,
+    max_completion_tokens: 1024,
     temperature: 0.2,
   });
 
-  const raw = result?.choices?.[0]?.message?.content ?? result?.response ?? "";
+  const raw =
+    result?.choices?.[0]?.message?.content ?? result?.response ?? "";
   const out = String(raw)
     .replace(/<think>[\s\S]*?<\/think>/gi, "")
     .trim();
+
   if (!out) {
-    throw new Error("ترجمه‌ی توضیح فارسی انجام نشد. دوباره امتحان کن.");
+    console.error("TRANSLATE_EMPTY_RESULT", JSON.stringify(result).slice(0, 500));
+    return "";
   }
 
   return out.replace(/^["'«»“”]+|["'«»“”]+$/g, "").trim();
+}
+
+/*
+  اگر متن فارسی باشد، با مدل متنی به انگلیسی ترجمه می‌شود.
+  یک بار دوباره امتحان می‌کند چون خروجی گاهی خالی برمی‌گردد.
+*/
+export async function toEnglish(ai: any, text: string): Promise<string> {
+  if (!hasPersian(text)) return text;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const out = await translateOnce(ai, text);
+    if (out) return out;
+  }
+
+  throw new Error("ترجمه‌ی توضیح فارسی انجام نشد. دوباره امتحان کن.");
 }
 
 export function buildPrompt(base: string, styleId: string, boosterIds: string[]) {
