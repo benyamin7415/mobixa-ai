@@ -263,16 +263,6 @@ SETTINGS
 ============================================================
 */
 
-const GEMINI_MODELS: string[] = Array.from(
-  new Set(
-    [
-      (process.env.GEMINI_MODEL || "").trim() ||
-        "gemini-3.6-flash",
-      "gemini-2.5-flash",
-    ].filter(Boolean)
-  )
-);
-
 const GROQ_TEXT_MODELS = [
   "openai/gpt-oss-120b",
 ];
@@ -283,18 +273,19 @@ const GROQ_IMAGE_MODELS = [
 
 const OPENROUTER_TEXT_MODELS = [
   "openai/gpt-oss-120b",
-  "google/gemini-2.5-flash",
 ];
 
-const OPENROUTER_IMAGE_MODELS = [
-  "google/gemini-2.5-flash",
-];
+/*
+  مدل تصویری OpenRouter فعلاً تنظیم نشده است.
+  تصویر فقط از Groq پردازش می‌شود.
+*/
+const OPENROUTER_IMAGE_MODELS: string[] = [];
 
 /*
   حداکثر زمان انتظار برای شروع پاسخ هر سرویس.
   بعد از شروع استریم، این محدودیت اعمال نمی‌شود.
 */
-const PROVIDER_START_TIMEOUT_MS = 40000;
+const PROVIDER_START_TIMEOUT_MS = 20000;
 
 const MAX_OUTPUT_TOKENS = 8192;
 
@@ -475,27 +466,6 @@ type NormalizedTurn = {
   parts: Array<{ text: string }>;
 };
 
-type GeminiTextPart = {
-  text: string;
-};
-
-type GeminiImagePart = {
-  inlineData: {
-    mimeType: string;
-    data: string;
-  };
-};
-
-type GeminiContentPart =
-  | GeminiTextPart
-  | GeminiImagePart;
-
-type GeminiContent = {
-  role: "user" | "model";
-  parts: GeminiContentPart[];
-};
-
-
 /*
 ============================================================
 NORMALIZE HISTORY
@@ -556,7 +526,7 @@ function normalizeHistory(
   }
 
   /*
-    Gemini requires alternating user/model turns.
+    Providers expect alternating user/model turns.
     Merge duplicate consecutive roles.
   */
 
@@ -742,119 +712,6 @@ async function fetchWithStartTimeout(
   } finally {
     clearTimeout(timer);
   }
-}
-
-
-/*
-============================================================
-GEMINI REQUEST
-============================================================
-*/
-
-async function requestGemini(
-  apiKey: string,
-  model: string,
-  message: string,
-  history: NormalizedTurn[],
-  image: ImageData | null,
-  signal?: AbortSignal
-): Promise<Response> {
-  const contents: GeminiContent[] =
-    history.map(
-      (item): GeminiContent => ({
-        role: item.role,
-        parts: item.parts.map(
-          (part): GeminiTextPart => ({
-            text: part.text,
-          })
-        ),
-      })
-    );
-
-  /*
-    Current user message parts:
-    text, image, or both.
-  */
-
-  const currentParts: GeminiContentPart[] = [];
-
-  if (message.trim()) {
-    currentParts.push({
-      text: message.trim(),
-    });
-  }
-
-  if (image) {
-    currentParts.push({
-      inlineData: {
-        mimeType: image.mimeType,
-        data: image.data,
-      },
-    });
-  }
-
-  if (currentParts.length === 0) {
-    currentParts.push({
-      text: "سلام",
-    });
-  }
-
-  /*
-    اگر آخرین پیام تاریخچه هم «کاربر» بوده
-    (مثلاً پاسخ قبلی خطا داده)، دو نوبت پشت‌سرهم
-    کاربر نمی‌فرستیم؛ آن‌ها را یکی می‌کنیم.
-  */
-
-  const last =
-    contents[contents.length - 1];
-
-  if (last && last.role === "user") {
-    last.parts.push(...currentParts);
-  } else {
-    contents.push({
-      role: "user",
-      parts: currentParts,
-    });
-  }
-
-  return fetchWithStartTimeout(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
-    {
-      method: "POST",
-
-      headers: {
-        "Content-Type":
-          "application/json",
-
-        "x-goog-api-key":
-          apiKey,
-
-        Accept:
-          "text/event-stream",
-      },
-
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [
-            {
-              text:
-                SYSTEM_INSTRUCTION,
-            },
-          ],
-        },
-
-        contents,
-
-        generationConfig: {
-          maxOutputTokens:
-            MAX_OUTPUT_TOKENS,
-          temperature: 0.8,
-        },
-      }),
-    },
-    PROVIDER_START_TIMEOUT_MS,
-    signal
-  );
 }
 
 
@@ -1082,38 +939,6 @@ TEXT EXTRACTORS
 type TextExtractor = (
   data: any
 ) => string[];
-
-const extractGeminiText: TextExtractor =
-  (data) => {
-    const parts =
-      data?.candidates?.[0]
-        ?.content?.parts;
-
-    if (!Array.isArray(parts)) {
-      return [];
-    }
-
-    const output: string[] = [];
-
-    for (const part of parts) {
-      /*
-        بخش‌های «تفکر» مدل نباید نمایش داده شوند.
-      */
-
-      if (part?.thought === true) {
-        continue;
-      }
-
-      if (
-        typeof part?.text === "string" &&
-        part.text
-      ) {
-        output.push(part.text);
-      }
-    }
-
-    return output;
-  };
 
 const extractOpenRouterText: TextExtractor =
   (data) => {
@@ -1447,9 +1272,6 @@ export async function POST(
       );
     }
 
-    const geminiKey =
-      process.env.GEMINI_API_KEY;
-
     const groqKey =
       process.env.GROQ_API_KEY;
 
@@ -1457,7 +1279,6 @@ export async function POST(
       process.env.OPENROUTER_API_KEY;
 
     if (
-      !geminiKey &&
       !groqKey &&
       !openRouterKey
     ) {
@@ -1475,87 +1296,6 @@ export async function POST(
 
     let lastStatus = 0;
     let lastMessage = "";
-
-    /*
-    ========================================================
-    GEMINI — PRIMARY
-    ========================================================
-    */
-
-    if (geminiKey) {
-      for (const model of GEMINI_MODELS) {
-        if (signal?.aborted) {
-          return new Response(null, {
-            status: 499,
-          });
-        }
-
-        try {
-          const response =
-            await requestGemini(
-              geminiKey,
-              model,
-              message,
-              history,
-              image,
-              signal
-            );
-
-          if (
-            response.ok &&
-            response.body
-          ) {
-            const primed =
-              await primeStream(
-                createTextStream(
-                  response,
-                  extractGeminiText,
-                  "GEMINI"
-                )
-              );
-
-            if (primed) {
-              return textStreamResponse(
-                primed
-              );
-            }
-
-            lastMessage =
-              "empty response";
-
-            console.error(
-              `Gemini (${model}) returned an empty or broken stream.`
-            );
-
-            continue;
-          }
-
-          lastStatus =
-            response.status;
-
-          lastMessage =
-            await readProviderError(
-              response
-            );
-
-          console.error(
-            `Gemini (${model}) ${response.status}:`,
-            lastMessage
-          );
-        } catch (error) {
-          lastMessage =
-            error instanceof Error
-              ? error.message
-              : "";
-
-          console.error(
-            `GEMINI_REQUEST_ERROR (${model}):`,
-            error
-          );
-        }
-      }
-    }
-
 
     /*
     ========================================================
