@@ -32,9 +32,12 @@ type ImagesPayload = {
   data?: ImageItem[];
 };
 
-type ModelResult =
-  | { ok: true; image: string }
-  | { ok: false; status: number; detail: string };
+type ModelResult = {
+  ok: boolean;
+  image: string;
+  status: number;
+  detail: string;
+};
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -105,14 +108,14 @@ async function callModel(
   } catch (error) {
     const detail = error instanceof Error ? error.message : "network error";
     console.error("IMAGE_EDIT_FETCH_ERROR", model, detail);
-    return { ok: false, status: 504, detail };
+    return { ok: false, image: "", status: 504, detail };
   }
 
   const text = await upstream.text();
 
   if (!upstream.ok) {
     console.error("IMAGE_EDIT_UPSTREAM_ERROR", model, upstream.status, text.slice(0, 500));
-    return { ok: false, status: upstream.status, detail: text.slice(0, 500) };
+    return { ok: false, image: "", status: upstream.status, detail: text.slice(0, 500) };
   }
 
   let payload: ImagesPayload;
@@ -120,7 +123,7 @@ async function callModel(
     payload = JSON.parse(text) as ImagesPayload;
   } catch {
     console.error("IMAGE_EDIT_BAD_JSON", model, text.slice(0, 500));
-    return { ok: false, status: 502, detail: "invalid json" };
+    return { ok: false, image: "", status: 502, detail: "invalid json" };
   }
 
   const item = payload.data?.[0];
@@ -129,15 +132,17 @@ async function callModel(
     return {
       ok: true,
       image: `data:${item.media_type || "image/png"};base64,${item.b64_json}`,
+      status: 200,
+      detail: "",
     };
   }
 
   if (item?.url) {
-    return { ok: true, image: item.url };
+    return { ok: true, image: item.url, status: 200, detail: "" };
   }
 
   console.error("IMAGE_EDIT_NO_IMAGE", model, text.slice(0, 500));
-  return { ok: false, status: 502, detail: "no image in response" };
+  return { ok: false, image: "", status: 502, detail: "no image in response" };
 }
 
 export async function POST(request: Request): Promise<Response> {
