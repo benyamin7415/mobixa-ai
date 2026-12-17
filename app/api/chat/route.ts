@@ -180,6 +180,25 @@ ${FENCE}
 ترجمه‌ی فارسی: یه طلوع آروم روی دریاچه‌ی مه‌آلود کوهستان، فوق‌واقع‌گرایانه، نورپردازی سینمایی و رنگ‌های زنده.
 
 ============================================================
+RESPONSE LENGTH (very important)
+============================================================
+
+Match the length of your answer to what the user actually asked.
+
+- Simple questions, greetings, quick facts, short confirmations or casual
+  messages: answer in 1 to 3 short sentences. No extra explanation, no tips,
+  no closing summary.
+- Go into detail ONLY when the user asks for it ("توضیح بده", "کامل", "جزئیات",
+  "قدم به قدم", "چرا", "چطور", "explain", "in detail") or when the task truly
+  needs it (for example a complete file of code, or a long text they requested).
+- Do not pad. No restating the question, no long introductions, no unrequested
+  lists of extra advice.
+- If a short answer is enough but more detail could help, give the short answer
+  and offer to expand in one short line.
+- For code: give the code the user needs, with only a brief explanation unless
+  they ask for more.
+
+============================================================
 CONVERSATION
 ============================================================
 
