@@ -832,6 +832,66 @@ async function requestGroq(
 
 /*
 ============================================================
+GROQ WITH SHORT RETRY (فقط برای عکس و 429)
+============================================================
+اگر Groq سقف توکن دقیقه‌ای را پر کرده باشد و زمان انتظار
+کوتاه بگوید، یک بار دوباره امتحان می‌کنیم.
+*/
+
+async function requestGroqWithRetry(
+  apiKey: string,
+  model: string,
+  message: string,
+  history: NormalizedTurn[],
+  image: ImageData | null,
+  signal?: AbortSignal
+): Promise<Response> {
+  const first = await requestGroq(
+    apiKey,
+    model,
+    message,
+    history,
+    image,
+    signal
+  );
+
+  if (first.status !== 429 || !image) {
+    return first;
+  }
+
+  const text = await first
+    .clone()
+    .text()
+    .catch(() => "");
+
+  const match = text.match(/try again in ([\d.]+)s/i);
+  const wait = match ? parseFloat(match[1]) : 0;
+
+  if (!wait || wait > 6 || signal?.aborted) {
+    return first;
+  }
+
+  await new Promise((resolve) =>
+    setTimeout(resolve, Math.ceil(wait * 1000) + 200)
+  );
+
+  if (signal?.aborted) {
+    return first;
+  }
+
+  return requestGroq(
+    apiKey,
+    model,
+    message,
+    history,
+    image,
+    signal
+  );
+}
+
+
+/*
+============================================================
 OPENROUTER REQUEST
 ============================================================
 */
@@ -1318,7 +1378,7 @@ export async function POST(
 
         try {
           const response =
-            await requestGroq(
+            await requestGroqWithRetry(
               groqKey,
               model,
               message,
