@@ -1742,7 +1742,7 @@ export default function ChatPage() {
 
         img.onload = () => {
           try {
-            const maxDimension = 2048;
+            const maxDimension = 1024;
 
             const originalWidth =
               img.naturalWidth ||
@@ -1806,7 +1806,7 @@ export default function ChatPage() {
             const compressed =
               canvas.toDataURL(
                 "image/jpeg",
-                0.84
+                0.8
               );
 
             resolve(
