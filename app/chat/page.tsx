@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -837,7 +838,7 @@ function renderLines(
   return nodes;
 }
 
-function MessageContent({
+function MessageContentInner({
   content,
 }: {
   content: string;
@@ -996,6 +997,12 @@ function MessageContent({
 
   return <>{output}</>;
 }
+
+/*
+  اگر محتوای یک پیام تغییر نکرده باشد، دوباره پردازش نمی‌شود.
+  (هنگام استریم، فقط پیام در حال نوشتن تغییر می‌کند.)
+*/
+const MessageContent = memo(MessageContentInner);
 
 /* =========================================================
    ICONS 2
