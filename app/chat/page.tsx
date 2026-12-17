@@ -2652,13 +2652,17 @@ export default function ChatPage() {
           position: relative;
           z-index: 5;
           flex-shrink: 0;
-          display: flex;
+          display: grid;
+          grid-template-columns: 1fr auto 1fr;
           align-items: center;
-          justify-content: space-between;
           gap: 12px;
           height: 60px;
           padding: 0 16px;
         }
+
+        .mobixa .back { justify-self: start; }
+        .mobixa .wordmark { justify-self: center; }
+        .mobixa .hist-toggle { justify-self: end; }
 
         .mobixa .back {
           display: flex;
