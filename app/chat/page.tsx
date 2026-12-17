@@ -2579,11 +2579,6 @@ export default function ChatPage() {
             </button>
           </div>
 
-          <div className="footer">
-            <span>
-              موبیکسا ممکنه اشتباه کنه
-            </span>
-          </div>
         </div>
       </section>
 
@@ -2608,45 +2603,28 @@ export default function ChatPage() {
 
       <style jsx global>{`
         .mobixa {
-          --bg: #faf9f7;
-          --surface: #ffffff;
-          --text: #1d1d1b;
-          --muted: #75736d;
-          --line: #e6e4df;
-          --user: #f0eee9;
-          --accent: #4f46e5;
-          --code-bg: #f5f4f1;
-          --code-text: #1d1d1b;
+          --ink: #1b1740;
+          --ink-2: #3a3470;
+          --muted: rgba(27, 23, 64, 0.58);
+          --violet: #6d4cff;
+          --blue: #3e7bff;
+          --line: rgba(109, 76, 255, 0.16);
+          --glass: rgba(255, 255, 255, 0.78);
+          --glass-strong: rgba(255, 255, 255, 0.92);
+          --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
           position: relative;
           display: flex;
           flex-direction: column;
           height: 100vh;
           height: 100dvh;
-          background: var(--bg);
-          color: var(--text);
-          font-family: Vazirmatn, "Segoe UI", Tahoma, sans-serif;
-          font-size: 16px;
           overflow: hidden;
+          color: var(--ink);
+          font-family: "Vazirmatn", Tahoma, "Segoe UI", Arial, sans-serif;
+          font-size: 16px;
+          background:
+            radial-gradient(70% 38% at 85% 0%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 70%),
+            linear-gradient(180deg, #dcd6ff 0%, #d3e2ff 34%, #e6ddff 66%, #f3deef 100%);
           -webkit-font-smoothing: antialiased;
-        }
-
-        @media (prefers-color-scheme: dark) {
-          .mobixa {
-            --bg: #161615;
-            --surface: #1f1f1d;
-            --text: #ecebe8;
-            --muted: #9a9893;
-            --line: #2d2c29;
-            --user: #272725;
-            --accent: #8b84ff;
-            --code-bg: #1b1b19;
-            --code-text: #e8e6e1;
-          }
-          .mobixa .tk-keyword { color: #c4b5fd; }
-          .mobixa .tk-string { color: #86efac; }
-          .mobixa .tk-function { color: #93c5fd; }
-          .mobixa .tk-number { color: #fcd34d; }
-          .mobixa .tk-type { color: #fde68a; }
         }
 
         .mobixa * { box-sizing: border-box; }
@@ -2656,13 +2634,15 @@ export default function ChatPage() {
           color: inherit;
           cursor: pointer;
           -webkit-tap-highlight-color: transparent;
+          transition: background 0.2s var(--ease), color 0.2s var(--ease), transform 0.2s var(--ease), opacity 0.2s ease;
         }
 
+        .mobixa button:active { transform: scale(0.96); }
         .mobixa button:disabled { cursor: default; }
 
         .mobixa button:focus-visible,
         .mobixa textarea:focus-visible {
-          outline: 2px solid var(--accent);
+          outline: 2px solid rgba(109, 76, 255, 0.8);
           outline-offset: 2px;
         }
 
@@ -2676,25 +2656,27 @@ export default function ChatPage() {
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          height: 56px;
-          padding: 0 14px;
-          background: var(--bg);
+          height: 60px;
+          padding: 0 16px;
         }
 
         .mobixa .back {
           display: flex;
           align-items: center;
           gap: 6px;
-          height: 36px;
-          padding: 0 10px 0 8px;
+          height: 38px;
+          padding: 0 12px 0 10px;
           border: 0;
-          border-radius: 10px;
+          border-radius: 14px;
           background: transparent;
           color: var(--muted);
           font-size: 14px;
         }
 
-        .mobixa .back:hover { background: var(--line); }
+        .mobixa .back:hover {
+          background: rgba(255, 255, 255, 0.6);
+          color: var(--ink);
+        }
 
         .mobixa .back svg,
         .mobixa .hist-toggle svg { width: 18px; height: 18px; }
@@ -2707,19 +2689,20 @@ export default function ChatPage() {
           font-size: 15px;
           font-weight: 700;
           letter-spacing: 0.08em;
+          color: var(--ink);
         }
 
         .mobixa .wordmark b {
-          color: var(--muted);
-          font-weight: 500;
+          color: var(--violet);
+          font-weight: 600;
           letter-spacing: 0.04em;
         }
 
         .mobixa .hist-toggle {
-          width: 36px;
-          height: 36px;
+          width: 38px;
+          height: 38px;
           border: 0;
-          border-radius: 10px;
+          border-radius: 14px;
           background: transparent;
           display: flex;
           flex-direction: column;
@@ -2728,15 +2711,15 @@ export default function ChatPage() {
           gap: 4px;
         }
 
-        .mobixa .hist-toggle:hover { background: var(--line); }
+        .mobixa .hist-toggle:hover { background: rgba(255, 255, 255, 0.6); }
 
         .mobixa .hist-toggle span {
           display: block;
           width: 16px;
           height: 1.6px;
           border-radius: 2px;
-          background: var(--text);
-          transition: transform 0.25s ease, opacity 0.2s ease;
+          background: var(--ink);
+          transition: transform 0.25s var(--ease), opacity 0.2s ease;
         }
 
         .mobixa .hist-toggle.is-open span:nth-child(1) { transform: translateY(5.6px) rotate(45deg); }
@@ -2757,7 +2740,7 @@ export default function ChatPage() {
           min-height: 0;
           overflow-y: auto;
           overscroll-behavior: contain;
-          padding: 20px 16px 12px;
+          padding: 16px 18px 12px;
           scrollbar-width: thin;
         }
 
@@ -2767,24 +2750,32 @@ export default function ChatPage() {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 10px;
-          padding-bottom: 48px;
+          gap: 12px;
+          padding-bottom: 56px;
           text-align: center;
-          animation: cx-in 0.5s ease both;
+          animation: cx-in 0.6s var(--ease) both;
         }
 
         .mobixa .cx-empty h1 {
           margin: 0;
-          font-size: clamp(22px, 5vw, 28px);
-          font-weight: 600;
+          font-size: clamp(24px, 5.5vw, 30px);
+          font-weight: 700;
           letter-spacing: -0.01em;
+          color: var(--ink);
+        }
+
+        .mobixa .cx-empty h1 span {
+          background: linear-gradient(90deg, #5a3df0, #3e7bff);
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
         }
 
         .mobixa .cx-empty p {
           margin: 0;
           color: var(--muted);
           font-size: 15px;
-          line-height: 1.8;
+          line-height: 1.9;
         }
 
         .mobixa .messages {
@@ -2793,12 +2784,12 @@ export default function ChatPage() {
           margin: 0 auto;
           display: flex;
           flex-direction: column;
-          gap: 26px;
+          gap: 28px;
         }
 
         /* ---------- messages ---------- */
 
-        .mobixa .message { animation: cx-in 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+        .mobixa .message { animation: cx-in 0.4s var(--ease) both; }
 
         .mobixa .user-message { display: flex; justify-content: flex-start; }
 
@@ -2808,33 +2799,41 @@ export default function ChatPage() {
           flex-direction: column;
           align-items: flex-end;
           gap: 8px;
-          padding: 10px 16px;
-          border-radius: 20px;
-          background: var(--user);
+          padding: 12px 18px;
+          border: 1px solid #fff;
+          border-radius: 24px;
+          background: var(--glass);
+          box-shadow: 0 8px 22px rgba(70, 55, 190, 0.1);
         }
 
         .mobixa .sent-image {
           display: block;
           max-width: min(260px, 70vw);
           max-height: 260px;
-          border-radius: 14px;
+          border-radius: 16px;
           object-fit: cover;
         }
 
         .mobixa .user-text {
-          line-height: 1.8;
+          line-height: 1.9;
           white-space: pre-wrap;
           word-break: break-word;
         }
 
-        .mobixa .ai-body { min-width: 0; }
+        .mobixa .ai-body { min-width: 0; padding: 0 4px; }
 
         .mobixa .ai-bubble {
-          line-height: 1.95;
+          line-height: 2;
+          color: var(--ink);
           word-break: break-word;
         }
 
-        .mobixa .ai-bubble.is-error { color: #c2410c; }
+        .mobixa .ai-bubble.is-error {
+          padding: 12px 16px;
+          border-radius: 18px;
+          background: rgba(255, 255, 255, 0.7);
+          color: #b4371f;
+        }
 
         .mobixa .stopped-note {
           color: var(--muted);
@@ -2846,25 +2845,25 @@ export default function ChatPage() {
           display: inline-flex;
           align-items: center;
           gap: 10px;
-          padding: 4px 0;
+          padding: 6px 0;
           color: var(--muted);
           font-size: 15px;
         }
 
-        .mobixa .thinking-dots { display: inline-flex; gap: 4px; }
+        .mobixa .thinking-dots { display: inline-flex; gap: 5px; }
 
         .mobixa .thinking-dots i {
           width: 6px;
           height: 6px;
           border-radius: 50%;
-          background: var(--muted);
+          background: var(--violet);
           animation: cx-dot 1.2s ease-in-out infinite;
         }
 
         .mobixa .thinking-dots i:nth-child(2) { animation-delay: 0.15s; }
         .mobixa .thinking-dots i:nth-child(3) { animation-delay: 0.3s; }
 
-        .mobixa .message-actions { display: flex; margin-top: 4px; }
+        .mobixa .message-actions { display: flex; margin-top: 6px; }
 
         .mobixa .message-copy,
         .mobixa .code-copy {
@@ -2872,19 +2871,22 @@ export default function ChatPage() {
           align-items: center;
           gap: 6px;
           height: 30px;
-          padding: 0 8px;
+          padding: 0 10px;
           border: 0;
-          border-radius: 8px;
+          border-radius: 10px;
           background: transparent;
           color: var(--muted);
           font-size: 13px;
         }
 
         .mobixa .message-copy:hover,
-        .mobixa .code-copy:hover { background: var(--line); }
+        .mobixa .code-copy:hover {
+          background: rgba(109, 76, 255, 0.1);
+          color: var(--ink);
+        }
 
         .mobixa .message-copy.copied,
-        .mobixa .code-copy.copied { color: var(--accent); }
+        .mobixa .code-copy.copied { color: #4a36d6; }
 
         .mobixa .message-copy svg,
         .mobixa .code-copy svg { width: 15px; height: 15px; }
@@ -2901,19 +2903,20 @@ export default function ChatPage() {
         .mobixa .jump {
           position: absolute;
           bottom: 12px;
-          width: 36px;
-          height: 36px;
+          width: 38px;
+          height: 38px;
           display: flex;
           align-items: center;
           justify-content: center;
-          border: 1px solid var(--line);
+          border: 1px solid #fff;
           border-radius: 50%;
-          background: var(--surface);
-          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+          background: #fff;
+          color: #5a3df0;
+          box-shadow: 0 10px 24px rgba(90, 61, 240, 0.18);
           opacity: 0;
           transform: translateY(6px);
           pointer-events: none;
-          transition: opacity 0.2s ease, transform 0.2s ease;
+          transition: opacity 0.2s ease, transform 0.2s var(--ease);
         }
 
         .mobixa .jump.show {
@@ -2931,9 +2934,10 @@ export default function ChatPage() {
         .mobixa .message-line { display: block; }
 
         .mobixa .message-heading {
-          margin: 18px 0 8px;
+          margin: 20px 0 8px;
           font-weight: 700;
-          line-height: 1.5;
+          line-height: 1.6;
+          color: var(--ink);
         }
 
         .mobixa .heading-1 { font-size: 22px; }
@@ -2941,23 +2945,25 @@ export default function ChatPage() {
         .mobixa .heading-3 { font-size: 17px; }
 
         .mobixa .message-rule {
-          margin: 18px 0;
+          margin: 20px 0;
           border: 0;
           border-top: 1px solid var(--line);
         }
 
         .mobixa .message-quote {
-          margin: 12px 0;
-          padding: 4px 14px;
-          border-inline-start: 3px solid var(--accent);
+          margin: 14px 0;
+          padding: 6px 16px;
+          border-inline-start: 3px solid var(--violet);
+          border-radius: 4px;
           color: var(--muted);
         }
 
         .mobixa .table-wrap {
-          margin: 12px 0;
+          margin: 14px 0;
           overflow-x: auto;
-          border: 1px solid var(--line);
-          border-radius: 12px;
+          border: 1px solid #fff;
+          border-radius: 16px;
+          background: var(--glass);
         }
 
         .mobixa .message-table {
@@ -2968,14 +2974,14 @@ export default function ChatPage() {
 
         .mobixa .message-table th,
         .mobixa .message-table td {
-          padding: 9px 12px;
+          padding: 10px 14px;
           text-align: start;
           vertical-align: top;
           border-bottom: 1px solid var(--line);
         }
 
         .mobixa .message-table th {
-          background: var(--code-bg);
+          background: rgba(109, 76, 255, 0.07);
           font-weight: 600;
         }
 
@@ -2991,8 +2997,8 @@ export default function ChatPage() {
         .mobixa .list-dot,
         .mobixa .list-number {
           flex-shrink: 0;
-          color: var(--muted);
-          line-height: 1.95;
+          color: var(--violet);
+          line-height: 2;
         }
 
         .mobixa .list-number {
@@ -3007,27 +3013,28 @@ export default function ChatPage() {
         .mobixa .inline-code {
           direction: ltr;
           unicode-bidi: isolate;
-          padding: 2px 6px;
+          padding: 2px 7px;
           border: 1px solid var(--line);
-          border-radius: 6px;
-          background: var(--code-bg);
+          border-radius: 7px;
+          background: rgba(255, 255, 255, 0.75);
           font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
           font-size: 0.88em;
         }
 
         .mobixa .inline-link {
-          color: var(--accent);
+          color: #4a36d6;
           text-decoration: underline;
           text-underline-offset: 3px;
         }
 
         .mobixa .code-block {
-          margin: 14px 0;
+          margin: 16px 0;
           overflow: hidden;
           direction: ltr;
-          border: 1px solid var(--line);
-          border-radius: 14px;
-          background: var(--code-bg);
+          border: 1px solid #fff;
+          border-radius: 18px;
+          background: var(--glass);
+          box-shadow: 0 8px 22px rgba(70, 55, 190, 0.08);
         }
 
         .mobixa .code-header {
@@ -3050,10 +3057,10 @@ export default function ChatPage() {
           overflow-x: auto;
           direction: ltr;
           text-align: left;
-          color: var(--code-text);
+          color: var(--ink);
           font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
           font-size: 13.5px;
-          line-height: 1.65;
+          line-height: 1.7;
         }
 
         .mobixa .code-block pre.wrap {
@@ -3063,7 +3070,7 @@ export default function ChatPage() {
 
         .mobixa .code-block code { font-family: inherit; }
 
-        .mobixa .tk-comment { color: #8a8a84; font-style: italic; }
+        .mobixa .tk-comment { color: #8a86a8; font-style: italic; }
         .mobixa .tk-string { color: #15803d; }
         .mobixa .tk-number { color: #b45309; }
         .mobixa .tk-keyword { color: #7c3aed; }
@@ -3074,13 +3081,12 @@ export default function ChatPage() {
 
         .mobixa .composer-zone {
           flex-shrink: 0;
-          padding: 6px 16px 14px;
-          background: var(--bg);
+          padding: 8px 16px 18px;
         }
 
         .mobixa .image-preview-wrap {
           max-width: 760px;
-          margin: 0 auto 8px;
+          margin: 0 auto 10px;
         }
 
         .mobixa .image-preview-card {
@@ -3088,16 +3094,17 @@ export default function ChatPage() {
           display: flex;
           align-items: center;
           gap: 12px;
-          padding: 8px;
-          border: 1px solid var(--line);
-          border-radius: 16px;
-          background: var(--surface);
+          padding: 8px 10px;
+          border: 1px solid #fff;
+          border-radius: 20px;
+          background: var(--glass-strong);
+          box-shadow: 0 10px 26px rgba(70, 55, 190, 0.1);
         }
 
         .mobixa .image-preview {
           width: 52px;
           height: 52px;
-          border-radius: 10px;
+          border-radius: 12px;
           object-fit: cover;
         }
 
@@ -3128,7 +3135,7 @@ export default function ChatPage() {
           color: var(--muted);
         }
 
-        .mobixa .remove-image:hover { background: var(--line); }
+        .mobixa .remove-image:hover { background: rgba(109, 76, 255, 0.1); }
         .mobixa .remove-image svg { width: 16px; height: 16px; }
 
         .mobixa .composer {
@@ -3139,24 +3146,24 @@ export default function ChatPage() {
           align-items: flex-end;
           gap: 6px;
           padding: 8px;
-          border: 1px solid var(--line);
-          border-radius: 26px;
-          background: var(--surface);
-          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(0, 0, 0, 0.04);
-          transition: border-color 0.2s ease, box-shadow 0.2s ease;
+          border: 1px solid #fff;
+          border-radius: 30px;
+          background: var(--glass-strong);
+          box-shadow: 0 1px 0 #fff inset, 0 22px 54px rgba(70, 55, 190, 0.12);
+          transition: border-color 0.25s ease, box-shadow 0.25s ease;
         }
 
         .mobixa .composer:focus-within {
-          border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-          box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent), 0 8px 24px rgba(0, 0, 0, 0.04);
+          border-color: rgba(109, 76, 255, 0.4);
+          box-shadow: 0 0 0 4px rgba(109, 76, 255, 0.1), 0 22px 54px rgba(70, 55, 190, 0.12);
         }
 
         .mobixa .upload,
         .mobixa .live-btn,
         .mobixa .send {
           flex-shrink: 0;
-          width: 38px;
-          height: 38px;
+          width: 40px;
+          height: 40px;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -3172,8 +3179,8 @@ export default function ChatPage() {
 
         .mobixa .upload:hover,
         .mobixa .live-btn:hover {
-          background: var(--line);
-          color: var(--text);
+          background: rgba(109, 76, 255, 0.1);
+          color: #4a36d6;
         }
 
         .mobixa .upload svg,
@@ -3185,35 +3192,32 @@ export default function ChatPage() {
         .mobixa .composer textarea {
           flex: 1;
           min-width: 0;
-          min-height: 38px;
+          min-height: 40px;
           max-height: 160px;
-          padding: 9px 6px;
+          padding: 10px 6px;
           border: 0;
           outline: none;
           resize: none;
           background: transparent;
-          color: var(--text);
+          color: var(--ink);
           font: inherit;
           font-size: 16px;
           line-height: 1.6;
         }
 
-        .mobixa .composer textarea::placeholder { color: var(--muted); }
+        .mobixa .composer textarea::placeholder { color: rgba(27, 23, 64, 0.4); }
         .mobixa .composer textarea:disabled { opacity: 0.6; }
 
         .mobixa .send {
-          background: var(--text);
-          color: var(--bg);
+          background: linear-gradient(135deg, #6d4cff, #3e7bff);
+          color: #fff;
+          box-shadow: 0 8px 18px rgba(109, 76, 255, 0.32);
         }
 
         .mobixa .send svg { width: 18px; height: 18px; }
-        .mobixa .send:disabled { opacity: 0.25; }
-
-        .mobixa .footer {
-          margin-top: 8px;
-          color: var(--muted);
-          font-size: 12px;
-          text-align: center;
+        .mobixa .send:disabled {
+          opacity: 0.35;
+          box-shadow: none;
         }
 
         /* ---------- history panel ---------- */
@@ -3222,7 +3226,7 @@ export default function ChatPage() {
           position: fixed;
           inset: 0;
           z-index: 40;
-          background: rgba(0, 0, 0, 0.28);
+          background: rgba(27, 23, 64, 0.2);
           opacity: 0;
           pointer-events: none;
           transition: opacity 0.25s ease;
@@ -3242,11 +3246,12 @@ export default function ChatPage() {
           width: min(340px, 88vw);
           display: flex;
           flex-direction: column;
-          padding: 18px 14px 14px;
-          border-inline-start: 1px solid var(--line);
-          background: var(--surface);
+          padding: 20px 14px 16px;
+          border-inline-start: 1px solid #fff;
+          background: linear-gradient(160deg, #f7f4ff, #eaf1ff);
+          box-shadow: -20px 0 50px rgba(70, 55, 190, 0.12);
           transform: translateX(100%);
-          transition: transform 0.3s cubic-bezier(0.2, 0.7, 0.2, 1);
+          transition: transform 0.35s var(--ease);
         }
 
         .mobixa .hist-panel.open { transform: none; }
@@ -3255,46 +3260,49 @@ export default function ChatPage() {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          margin-bottom: 14px;
+          margin-bottom: 16px;
         }
 
         .mobixa .hist-head h2 {
           margin: 0;
-          font-size: 16px;
-          font-weight: 600;
+          font-size: 17px;
+          font-weight: 700;
+          color: var(--ink);
         }
 
         .mobixa .hist-kicker { display: none; }
 
         .mobixa .hist-close {
-          width: 34px;
-          height: 34px;
+          width: 36px;
+          height: 36px;
           display: flex;
           align-items: center;
           justify-content: center;
           border: 0;
-          border-radius: 10px;
+          border-radius: 12px;
           background: transparent;
           color: var(--muted);
         }
 
-        .mobixa .hist-close:hover { background: var(--line); }
+        .mobixa .hist-close:hover { background: rgba(255, 255, 255, 0.7); }
         .mobixa .hist-close svg { width: 18px; height: 18px; }
 
         .mobixa .hist-new {
           display: flex;
           align-items: center;
           gap: 8px;
-          height: 40px;
-          margin-bottom: 12px;
-          padding: 0 12px;
-          border: 1px solid var(--line);
-          border-radius: 12px;
-          background: transparent;
+          height: 42px;
+          margin-bottom: 14px;
+          padding: 0 14px;
+          border: 1px solid rgba(109, 76, 255, 0.2);
+          border-radius: 14px;
+          background: #fff;
+          color: #4a36d6;
           font-size: 14px;
+          font-weight: 600;
         }
 
-        .mobixa .hist-new:hover { background: var(--bg); }
+        .mobixa .hist-new:hover { box-shadow: 0 8px 20px rgba(109, 76, 255, 0.12); }
         .mobixa .hist-new svg { width: 16px; height: 16px; }
 
         .mobixa .hist-list {
@@ -3303,7 +3311,7 @@ export default function ChatPage() {
           overflow-y: auto;
           display: flex;
           flex-direction: column;
-          gap: 2px;
+          gap: 4px;
         }
 
         .mobixa .hist-item {
@@ -3311,11 +3319,17 @@ export default function ChatPage() {
           align-items: center;
           gap: 4px;
           padding-inline-end: 4px;
-          border-radius: 10px;
+          border: 1px solid transparent;
+          border-radius: 14px;
         }
 
-        .mobixa .hist-item:hover,
-        .mobixa .hist-item.active { background: var(--bg); }
+        .mobixa .hist-item:hover { background: rgba(255, 255, 255, 0.6); }
+
+        .mobixa .hist-item.active {
+          border-color: #fff;
+          background: rgba(255, 255, 255, 0.9);
+          box-shadow: 0 6px 16px rgba(70, 55, 190, 0.08);
+        }
 
         .mobixa .hist-open {
           flex: 1;
@@ -3324,7 +3338,7 @@ export default function ChatPage() {
           flex-direction: column;
           align-items: flex-start;
           gap: 3px;
-          padding: 10px;
+          padding: 11px 12px;
           border: 0;
           background: transparent;
           text-align: start;
@@ -3336,6 +3350,7 @@ export default function ChatPage() {
           white-space: nowrap;
           text-overflow: ellipsis;
           font-size: 14px;
+          color: var(--ink);
         }
 
         .mobixa .hist-date {
@@ -3344,13 +3359,13 @@ export default function ChatPage() {
         }
 
         .mobixa .hist-del {
-          width: 30px;
-          height: 30px;
+          width: 32px;
+          height: 32px;
           display: flex;
           align-items: center;
           justify-content: center;
           border: 0;
-          border-radius: 8px;
+          border-radius: 10px;
           background: transparent;
           color: var(--muted);
           opacity: 0.6;
@@ -3367,27 +3382,28 @@ export default function ChatPage() {
           display: flex;
           flex-direction: column;
           gap: 6px;
-          padding: 28px 12px;
+          padding: 32px 12px;
           color: var(--muted);
           font-size: 14px;
+          line-height: 1.8;
           text-align: center;
         }
 
         .mobixa .hist-empty b {
-          color: var(--text);
-          font-weight: 600;
+          color: var(--ink);
+          font-weight: 700;
         }
 
         /* ---------- motion ---------- */
 
         @keyframes cx-in {
-          from { opacity: 0; transform: translateY(6px); }
+          from { opacity: 0; transform: translateY(8px); }
           to { opacity: 1; transform: none; }
         }
 
         @keyframes cx-dot {
           0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
-          40% { opacity: 1; transform: translateY(-2px); }
+          40% { opacity: 1; transform: translateY(-3px); }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -3395,10 +3411,6 @@ export default function ChatPage() {
             animation: none !important;
             transition: none !important;
           }
-        }
-
-        @media (min-width: 900px) {
-          .mobixa .message-area { padding-top: 28px; }
         }
       `}</style>
     </main>
