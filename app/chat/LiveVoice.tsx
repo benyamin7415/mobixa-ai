@@ -341,267 +341,90 @@ function drawDot(
 }
 
 function drawOrb(g: CanvasRenderingContext2D, f: OrbFrame) {
-  const { t, status: st, lvl, rot, colors, freq } = f;
+  const { t, status: st, lvl, colors } = f;
 
   const S = CANVAS_SIZE;
   const cx = S / 2;
-  const cy = S / 2 - 10;
+  const cy = S / 2;
   const TAU = TAU_VALUE;
+  const busy = st === "thinking" || st === "connecting";
 
   const c0 = colors[0];
   const c1 = colors[1];
   const c2 = colors[2];
 
-  const R = 60 * (1 + lvl * 0.07);
-  const ringR = R + 24 + lvl * 5;
-  const busy = st === "thinking" || st === "connecting";
+  const breath = 1 + 0.02 * Math.sin(t / 900);
+  const R = 66 * (1 + lvl * 0.08) * breath;
 
   g.clearRect(0, 0, S, S);
   g.globalCompositeOperation = "source-over";
-  g.globalAlpha = 1;
 
-  /* ---- هاله‌ی نرم پشت کره ---- */
-  const halo = g.createRadialGradient(cx, cy, R * 0.8, cx, cy, S * 0.5);
-  halo.addColorStop(0, rgba(c1, 0.2));
-  halo.addColorStop(0.55, rgba(c0, 0.05));
-  halo.addColorStop(1, rgba(c0, 0));
+  /* هاله‌ی نرم بیرون */
+  const halo = g.createRadialGradient(cx, cy, R * 0.7, cx, cy, R * 2.2);
+  halo.addColorStop(0, rgba(c0, 0.3 + lvl * 0.18));
+  halo.addColorStop(0.5, rgba(c1, 0.1));
+  halo.addColorStop(1, rgba(c1, 0));
   g.fillStyle = halo;
-  g.fillRect(0, 0, S, S);
-
-  /* ---- ستون نور و پایه‌ی درخشان زیر کره ---- */
-  const baseY = cy + R + 58;
-
-  g.save();
-  g.translate(cx, cy + R * 0.95);
-  g.scale(0.42, 1.5);
-  const beam = g.createRadialGradient(0, 0, 0, 0, 0, R * 1.1);
-  beam.addColorStop(0, rgba(c2, 0.34));
-  beam.addColorStop(1, rgba(c2, 0));
-  g.fillStyle = beam;
   g.beginPath();
-  g.arc(0, 0, R * 1.1, 0, TAU_VALUE);
+  g.arc(cx, cy, R * 2.2, 0, TAU);
   g.fill();
-  g.restore();
 
-  g.save();
-  g.translate(cx, baseY);
-  g.scale(1, 0.2);
-
-  const pool = g.createRadialGradient(0, 0, 0, 0, 0, R * 1.8);
-  pool.addColorStop(0, rgba(c2, 0.7));
-  pool.addColorStop(0.4, rgba(c1, 0.28));
-  pool.addColorStop(1, rgba(c1, 0));
-
-  g.fillStyle = pool;
-  g.beginPath();
-  g.arc(0, 0, R * 1.8, 0, TAU);
-  g.fill();
-  g.restore();
-
-  /* ---- حلقه‌های باریک و چرخان ---- */
-  g.lineWidth = 1;
-  g.strokeStyle = rgba(c0, 0.26);
-  g.beginPath();
-  g.arc(cx, cy, ringR, 0, TAU);
-  g.stroke();
-
-  g.save();
-  g.translate(cx, cy);
-  g.rotate(rot * 1.8);
-  g.setLineDash([1.5, 6]);
-  g.strokeStyle = rgba(c2, 0.6);
-  g.lineWidth = 1.4;
-  g.beginPath();
-  g.arc(0, 0, ringR + 10, 0, TAU);
-  g.stroke();
-  g.setLineDash([]);
-  g.restore();
-
-  g.save();
-  g.translate(cx, cy);
-  g.rotate(-rot * 1.1 + (busy ? t / 900 : 0));
-  g.strokeStyle = rgba(c1, 0.7);
-  g.lineWidth = 2;
-  g.lineCap = "round";
-  for (let k = 0; k < 3; k++) {
-    const a0 = (k * TAU) / 3;
-    g.beginPath();
-    g.arc(0, 0, ringR + 20, a0, a0 + 0.5);
-    g.stroke();
-  }
-  g.restore();
-  g.lineCap = "butt";
-
-  /* ---- بخش پشت مدارها (پشت کره) ---- */
-  for (let i = 0; i < ORBITS.length; i++) {
-    const o = ORBITS[i];
-    const color = i === 0 ? c1 : c2;
-
-    g.save();
-    g.translate(cx, cy);
-    g.rotate(o.tilt);
-    g.lineWidth = 1;
-    g.strokeStyle = rgba(color, 0.3);
-    g.beginPath();
-    g.ellipse(0, 0, o.rx, o.ry, 0, Math.PI, TAU);
-    g.stroke();
-    g.restore();
-  }
-
-  /* ---- ذره‌های آرام اطراف ---- */
-  for (const p of PARTICLES) {
-    const a = p.angle + t * p.speed;
-    const r = p.radius * (1 + lvl * 0.04);
-    const x = cx + Math.cos(a) * r;
-    const y = cy + Math.sin(a) * r * 0.6;
-    const alpha = 0.22 + 0.2 * Math.sin(t * 0.002 + p.phase);
-
-    g.fillStyle = rgba(c0, alpha);
-    g.beginPath();
-    g.arc(x, y, p.size * (1 + lvl * 0.5), 0, TAU);
-    g.fill();
-  }
-
-  /* ---- نوارهای صوتی (فقط وقتی گوش می‌دیم) ---- */
-  if (freq && freq.length > 0 && st === "listening") {
-    g.lineCap = "round";
-    g.lineWidth = 2.2;
-
-    for (let i = 0; i < SPECTRUM_BARS; i++) {
-      const v =
-        freq[
-          Math.floor((i / SPECTRUM_BARS) * freq.length)
-        ] / 255;
-
-      const a = (i / SPECTRUM_BARS) * TAU - Math.PI / 2;
-      const r0 = ringR + 30;
-      const len = 3 + v * 16;
-
-      g.strokeStyle = rgba(c2, 0.35 + v * 0.5);
-      g.beginPath();
-      g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
-      g.lineTo(
-        cx + Math.cos(a) * (r0 + len),
-        cy + Math.sin(a) * (r0 + len)
-      );
-      g.stroke();
-    }
-
-    g.lineCap = "butt";
-  }
-
-  /* ---- کره‌ی شیشه‌ای ---- */
-  const body = g.createRadialGradient(
-    cx - R * 0.35,
-    cy - R * 0.4,
-    R * 0.1,
-    cx,
-    cy,
-    R
-  );
-  body.addColorStop(0, "rgba(150,130,255,0.95)");
-  body.addColorStop(0.45, "rgba(78,56,190,0.93)");
-  body.addColorStop(1, "rgba(24,16,70,0.97)");
-
+  /* بدنه‌ی نورانی */
+  const body = g.createRadialGradient(cx - R * 0.25, cy - R * 0.3, R * 0.05, cx, cy, R);
+  body.addColorStop(0, "rgba(255,255,255,0.97)");
+  body.addColorStop(0.4, rgba(c2, 0.55));
+  body.addColorStop(0.75, rgba(c0, 0.5));
+  body.addColorStop(1, rgba(c1, 0.3));
   g.fillStyle = body;
   g.beginPath();
   g.arc(cx, cy, R, 0, TAU);
   g.fill();
 
+  /* موج‌های نور داخل گوی */
   g.save();
   g.beginPath();
   g.arc(cx, cy, R, 0, TAU);
   g.clip();
+  g.globalCompositeOperation = "lighter";
 
-  const liquid = g.createRadialGradient(
-    cx,
-    cy + R * 0.35,
-    0,
-    cx,
-    cy + R * 0.35,
-    R * 1.1
-  );
-  liquid.addColorStop(0, rgba(c1, 0.55));
-  liquid.addColorStop(1, rgba(c1, 0));
-  g.fillStyle = liquid;
-  g.fillRect(cx - R, cy - R, R * 2, R * 2);
+  const speed = busy ? 0.0011 : 0.0006;
 
-  const spec = g.createRadialGradient(
-    cx - R * 0.42,
-    cy - R * 0.5,
-    0,
-    cx - R * 0.42,
-    cy - R * 0.5,
-    R * 0.7
-  );
-  spec.addColorStop(0, "rgba(255,255,255,0.55)");
+  for (let k = 0; k < 3; k++) {
+    const a = t * speed * (k % 2 ? -1 : 1) + k * 2.1;
+    const x = cx + Math.cos(a) * R * 0.38;
+    const y = cy + Math.sin(a * 1.3) * R * 0.32;
+    const col = colors[k];
+    const glow = g.createRadialGradient(x, y, 0, x, y, R * 0.95);
+    glow.addColorStop(0, rgba(col, 0.42 + lvl * 0.2));
+    glow.addColorStop(1, rgba(col, 0));
+    g.fillStyle = glow;
+    g.fillRect(cx - R, cy - R, R * 2, R * 2);
+  }
+
+  g.restore();
+  g.globalCompositeOperation = "source-over";
+
+  /* برق ملایم بالا */
+  const spec = g.createRadialGradient(cx - R * 0.36, cy - R * 0.46, 0, cx - R * 0.36, cy - R * 0.46, R * 0.6);
+  spec.addColorStop(0, "rgba(255,255,255,0.75)");
   spec.addColorStop(1, "rgba(255,255,255,0)");
   g.fillStyle = spec;
-  g.fillRect(cx - R, cy - R, R * 2, R * 2);
-  g.restore();
-
-  g.strokeStyle = "rgba(255,255,255,0.5)";
-  g.lineWidth = 1.2;
   g.beginPath();
-  g.arc(cx, cy, R - 0.6, 0, TAU);
-  g.stroke();
-
-  /* ---- حرف M در مرکز ---- */
-  g.save();
-  g.shadowColor = rgba(c1, 0.9);
-  g.shadowBlur = 16;
-  g.fillStyle = "rgba(255,255,255,0.95)";
-  g.font = `500 ${Math.round(R * 0.9)}px "Inter", "Helvetica Neue", Arial, sans-serif`;
-  g.textAlign = "center";
-  g.textBaseline = "middle";
-  g.fillText("M", cx, cy + 2);
-  g.restore();
-
-  /* ---- بخش جلوی مدارها و نقطه‌ها (روی کره) ---- */
-  for (let i = 0; i < ORBITS.length; i++) {
-    const o = ORBITS[i];
-    const color = i === 0 ? c1 : c2;
-    const a = o.phase + t * o.speed;
-
-    const px = Math.cos(a) * o.rx;
-    const py = Math.sin(a) * o.ry;
-    const ca = Math.cos(o.tilt);
-    const sa = Math.sin(o.tilt);
-
-    g.save();
-    g.translate(cx, cy);
-    g.rotate(o.tilt);
-    g.lineWidth = 1;
-    g.strokeStyle = rgba(color, 0.42);
-    g.beginPath();
-    g.ellipse(0, 0, o.rx, o.ry, 0, 0, Math.PI);
-    g.stroke();
-    g.restore();
-
-    if (py > 0) {
-      drawDot(g, cx + px * ca - py * sa, cy + px * sa + py * ca, color, 2.2);
-    }
-  }
-
-  for (let i = 0; i < ORBITS.length; i++) {
-    const o = ORBITS[i];
-    const color = i === 0 ? c1 : c2;
-    const a = o.phase + t * o.speed;
-
-    const px = Math.cos(a) * o.rx;
-    const py = Math.sin(a) * o.ry;
-
-    if (py <= 0) {
-      const ca = Math.cos(o.tilt);
-      const sa = Math.sin(o.tilt);
-      drawDot(g, cx + px * ca - py * sa, cy + px * sa + py * ca, color, 2.2);
-    }
-  }
+  g.arc(cx, cy, R, 0, TAU);
+  g.fill();
 }
 
 /* =========================================================
    ICONS
 ========================================================= */
+
+function SendArrowIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 19V5M5 12l7-7 7 7" />
+    </svg>
+  );
+}
 
 function MicIcon() {
   return (
@@ -701,6 +524,7 @@ export default function LiveVoice({
   const [notice, setNotice] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [needTap, setNeedTap] = useState(false);
+  const [typedText, setTypedText] = useState("");
   const [lineIndex, setLineIndex] = useState(0);
   const [seconds, setSeconds] = useState(0);
   const [lang, setLang] = useState<LangMode>("auto");
@@ -723,6 +547,7 @@ export default function LiveVoice({
 
   const actionsRef = useRef({
     orbTap: () => {},
+    sendText: (_text: string) => {},
     toggleMute: () => {},
     retry: () => {},
     shutdown: () => {},
@@ -1399,14 +1224,14 @@ export default function LiveVoice({
        ONE FULL TURN: STT → CHAT → TTS
     ===================================================== */
 
-    async function runTurn(blob: Blob) {
+    async function runTurn(blob: Blob | null, typed?: string) {
       const myTurn = ++turnId;
       const ctrl = new AbortController();
       abortCtrl = ctrl;
 
       const alive = () => !disposed && turnId === myTurn;
 
-      let heardText = "";
+      let heardText = typed ? typed.trim() : "";
       let fullText = "";
       let recorded = false;
 
@@ -1431,6 +1256,7 @@ export default function LiveVoice({
       };
 
       try {
+        if (!typed && blob) {
         /* ---------- 1) صدا → متن ---------- */
 
         const sttResponse = await fetch(`/api/live?lang=${langRef.current}`, {
@@ -1471,6 +1297,7 @@ export default function LiveVoice({
           if (detected) {
             langHint = detected;
           }
+        }
         }
 
         if (heardText.length < 2) {
@@ -1897,6 +1724,18 @@ export default function LiveVoice({
 
     actionsRef.current = {
       orbTap,
+      sendText: (text: string) => {
+        const clean = text.trim();
+
+        if (!clean || disposed) {
+          return;
+        }
+
+        interrupt();
+        discardRecorder();
+        setStatusSafe("thinking");
+        void runTurn(null, clean);
+      },
       toggleMute,
       retry: () => {
         void init();
@@ -2081,7 +1920,7 @@ export default function LiveVoice({
     >
       <div className="lv-grip" aria-hidden="true" />
 
-      <header className="lv-top">
+      <header className="lv-top" hidden>
         <div className="lv-badge">
           <i className="lv-dot" />
           <span>مکالمه‌ی زنده</span>
@@ -2152,6 +1991,35 @@ export default function LiveVoice({
 
       {notice && <div className="lv-notice">{notice}</div>}
 
+      {(
+        <form
+          className="lv-type"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const value = typedText;
+            setTypedText("");
+            actionsRef.current.sendText(value);
+          }}
+        >
+          <input
+            value={typedText}
+            onChange={(event) => setTypedText(event.target.value)}
+            placeholder="اگه نفهمیدم، تایپ کن..."
+            dir="auto"
+            enterKeyHint="send"
+            aria-label="تایپ پیام برای مکالمه‌ی زنده"
+          />
+
+          <button
+            type="submit"
+            disabled={!typedText.trim()}
+            aria-label="ارسال متن"
+          >
+            <SendArrowIcon />
+          </button>
+        </form>
+      )}
+
       <footer className="lv-controls">
         <div className="lv-ctl">
           <button
@@ -2210,7 +2078,7 @@ export default function LiveVoice({
           bottom: 0;
           z-index: 30;
           box-sizing: border-box;
-          height: 54%;
+          height: 58%;
           display: flex;
           flex-direction: column;
           align-items: center;
@@ -2241,6 +2109,54 @@ export default function LiveVoice({
           transform: translate3d(0, 24px, 0);
           transition: opacity 0.22s ease, transform 0.22s var(--ease);
         }
+
+        .lv-root .lv-top { display: none; }
+
+        .lv-type {
+          position: relative;
+          z-index: 1;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          width: 100%;
+          max-width: 420px;
+          padding: 6px 6px 6px 16px;
+          box-sizing: border-box;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.8);
+          border: 1px solid #fff;
+          box-shadow: 0 10px 30px rgba(70, 55, 190, 0.1);
+        }
+
+        .lv-type input {
+          flex: 1;
+          min-width: 0;
+          height: 36px;
+          border: 0;
+          outline: none;
+          background: transparent;
+          color: var(--ink);
+          font: inherit;
+          font-size: 15px;
+        }
+
+        .lv-type input::placeholder { color: rgba(27, 23, 64, 0.4); }
+
+        .lv-type button {
+          flex-shrink: 0;
+          width: 36px;
+          height: 36px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border: 0;
+          border-radius: 50%;
+          color: #fff;
+          background: linear-gradient(135deg, #6d4cff, #3e7bff);
+          cursor: pointer;
+        }
+
+        .lv-type button:disabled { opacity: 0.4; cursor: default; }
 
         .lv-grip {
           position: absolute;
@@ -2393,7 +2309,7 @@ export default function LiveVoice({
 
         .lv-orb {
           position: relative;
-          width: min(150px, 40vw);
+          width: min(136px, 36vw);
           aspect-ratio: 1 / 1;
           padding: 0;
           border: 0;
