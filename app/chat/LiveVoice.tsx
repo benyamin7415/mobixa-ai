@@ -1912,7 +1912,7 @@ export default function LiveVoice({
     const g = canvas ? canvas.getContext("2d") : null;
 
     if (canvas && g) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
       canvas.width = Math.round(CANVAS_SIZE * dpr);
       canvas.height = Math.round(CANVAS_SIZE * dpr);
@@ -2075,17 +2075,11 @@ export default function LiveVoice({
   return (
     <div
       className={`lv-root st-${status}${closing ? " closing" : ""}`}
-      role="dialog"
-      aria-modal="true"
+      role="region"
+      aria-label="مکالمه‌ی صوتی زنده"
       aria-label="مکالمه‌ی صوتی زنده"
     >
       <div className="lv-grip" aria-hidden="true" />
-
-      <div className="lv-bg" aria-hidden="true">
-        <span className="lv-aura a1" />
-        <span className="lv-aura a2" />
-        <span className="lv-aura a3" />
-      </div>
 
       <header className="lv-top">
         <div className="lv-badge">
@@ -2211,11 +2205,12 @@ export default function LiveVoice({
           --blue: #3e7bff;
           --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
           position: absolute;
-          inset: 0;
+          left: 0;
+          right: 0;
+          bottom: 0;
           z-index: 30;
           box-sizing: border-box;
-          height: 100%;
-          animation: lv-sheet-in 0.5s var(--ease) both;
+          height: 54%;
           display: flex;
           flex-direction: column;
           align-items: center;
@@ -2226,35 +2221,41 @@ export default function LiveVoice({
           overflow: hidden;
           font-family: Vazirmatn, Tahoma, "Segoe UI", Arial, sans-serif;
           -webkit-font-smoothing: antialiased;
-          padding: calc(env(safe-area-inset-top, 0px) + 16px) 20px
-            calc(env(safe-area-inset-bottom, 0px) + 22px);
+          padding: 30px 20px calc(env(safe-area-inset-bottom, 0px) + 12px);
           background: linear-gradient(
             180deg,
-            #dcd6ff 0%,
-            #d3e2ff 34%,
-            #e6ddff 66%,
-            #f3deef 100%
+            rgba(226, 220, 255, 0) 0%,
+            rgba(226, 220, 255, 0.9) 18%,
+            rgba(232, 226, 255, 0.97) 36%,
+            rgba(236, 230, 255, 1) 100%
           );
-          transition: opacity 0.35s ease, transform 0.35s var(--ease);
+          transform: translate3d(0, 0, 0);
+          animation: lv-dock-in 0.28s var(--ease) both;
+          transition: transform 0.26s var(--ease), opacity 0.26s ease;
+          will-change: transform;
+          contain: layout paint;
         }
 
         .lv-root.closing {
           opacity: 0;
-          transform: translateY(28px) scale(0.985);
-          transition: opacity 0.3s ease, transform 0.3s var(--ease);
+          transform: translate3d(0, 24px, 0);
+          transition: opacity 0.22s ease, transform 0.22s var(--ease);
         }
 
         .lv-grip {
+          position: absolute;
+          top: 6px;
+          left: 50%;
+          transform: translateX(-50%);
           width: 44px;
           height: 5px;
-          margin-top: 2px;
           border-radius: 999px;
           background: rgba(27, 23, 64, 0.2);
         }
 
-        @keyframes lv-sheet-in {
-          from { opacity: 0; transform: translateY(36px); }
-          to { opacity: 1; transform: none; }
+        @keyframes lv-dock-in {
+          from { transform: translate3d(0, 100%, 0); }
+          to { transform: translate3d(0, 0, 0); }
         }
 
         .lv-root button {
@@ -2378,7 +2379,7 @@ export default function LiveVoice({
         .lv-stage {
           position: relative;
           z-index: 1;
-          flex: 1;
+          flex: 0 0 auto;
           min-height: 0;
           width: 100%;
           max-width: 560px;
@@ -2386,13 +2387,13 @@ export default function LiveVoice({
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 12px;
+          gap: 8px;
           animation: lv-enter 0.8s var(--ease) both;
         }
 
         .lv-orb {
           position: relative;
-          width: min(340px, 84vw);
+          width: min(150px, 40vw);
           aspect-ratio: 1 / 1;
           padding: 0;
           border: 0;
@@ -2422,10 +2423,10 @@ export default function LiveVoice({
         /* ---------- کپشن‌ها ---------- */
 
         .lv-captions {
+          display: none;
           width: 100%;
           max-height: 24vh;
           overflow-y: auto;
-          display: flex;
           flex-direction: column;
           gap: 10px;
           padding: 4px 2px;
