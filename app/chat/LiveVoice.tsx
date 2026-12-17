@@ -299,298 +299,303 @@ type OrbFrame = {
   freq: Uint8Array | null;
 };
 
-const PARTICLES = Array.from({ length: 34 }, (_, i) => ({
-  angle: (i / 34) * Math.PI * 2 + (i % 5) * 0.37,
-  radius: 112 + ((i * 37) % 44),
-  speed: 0.00018 + ((i * 13) % 7) * 0.00007,
-  size: 0.9 + ((i * 7) % 4) * 0.45,
-  phase: i * 1.7,
+const PARTICLES = Array.from({ length: 14 }, (_, i) => ({
+  angle: (i / 14) * Math.PI * 2 + (i % 3) * 0.5,
+  radius: 104 + ((i * 29) % 40),
+  speed: 0.00012 + ((i * 11) % 5) * 0.00005,
+  size: 0.8 + ((i * 5) % 3) * 0.35,
+  phase: i * 1.3,
 }));
 
-const GOLD: RGB = [244, 200, 120];
+/* دو مدار بیضی، هر کدام با یک نقطه‌ی نورانی */
+const ORBITS = [
+  { rx: 150, ry: 44, tilt: -0.5, speed: 0.00055, phase: 0.4 },
+  { rx: 158, ry: 38, tilt: 0.42, speed: -0.00042, phase: 2.2 },
+];
+
+const SPECTRUM_BARS = 48;
+
+const TAU_VALUE = Math.PI * 2;
+
+function drawDot(
+  g: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  color: RGB,
+  r: number
+) {
+  const glow = g.createRadialGradient(x, y, 0, x, y, r * 4.5);
+
+  glow.addColorStop(0, rgba(color, 0.85));
+  glow.addColorStop(1, rgba(color, 0));
+
+  g.fillStyle = glow;
+  g.beginPath();
+  g.arc(x, y, r * 4.5, 0, TAU_VALUE);
+  g.fill();
+
+  g.fillStyle = "rgba(255,255,255,0.96)";
+  g.beginPath();
+  g.arc(x, y, r * 0.6, 0, TAU_VALUE);
+  g.fill();
+}
 
 function drawOrb(g: CanvasRenderingContext2D, f: OrbFrame) {
   const { t, status: st, lvl, rot, colors, freq } = f;
 
   const S = CANVAS_SIZE;
   const cx = S / 2;
-  const cy = S / 2;
-  const TAU = Math.PI * 2;
+  const cy = S / 2 - 10;
+  const TAU = TAU_VALUE;
 
   const c0 = colors[0];
   const c1 = colors[1];
   const c2 = colors[2];
 
-  const R = 64 * (1 + lvl * 0.12);
-  const ringR = 92;
+  const R = 60 * (1 + lvl * 0.07);
+  const ringR = R + 24 + lvl * 5;
   const busy = st === "thinking" || st === "connecting";
 
   g.clearRect(0, 0, S, S);
   g.globalCompositeOperation = "source-over";
   g.globalAlpha = 1;
-  g.shadowBlur = 0;
 
-  /* ---- هاله‌ی پشت ---- */
-
-  const halo = g.createRadialGradient(cx, cy, R * 0.5, cx, cy, S / 2);
-
-  halo.addColorStop(0, rgba(c1, 0.2 + lvl * 0.3));
-  halo.addColorStop(0.55, rgba(c0, 0.07 + lvl * 0.12));
+  /* ---- هاله‌ی نرم پشت کره ---- */
+  const halo = g.createRadialGradient(cx, cy, R * 0.8, cx, cy, S * 0.5);
+  halo.addColorStop(0, rgba(c1, 0.2));
+  halo.addColorStop(0.55, rgba(c0, 0.05));
   halo.addColorStop(1, rgba(c0, 0));
-
   g.fillStyle = halo;
   g.fillRect(0, 0, S, S);
 
-  /* ---- موج‌های پخش‌شونده ---- */
+  /* ---- ستون نور و پایه‌ی درخشان زیر کره ---- */
+  const baseY = cy + R + 58;
 
-  const rippleAlpha =
-    st === "speaking" ? 0.3 : st === "listening" ? lvl * 0.5 : 0;
+  g.save();
+  g.translate(cx, cy + R * 0.95);
+  g.scale(0.42, 1.5);
+  const beam = g.createRadialGradient(0, 0, 0, 0, 0, R * 1.1);
+  beam.addColorStop(0, rgba(c2, 0.34));
+  beam.addColorStop(1, rgba(c2, 0));
+  g.fillStyle = beam;
+  g.beginPath();
+  g.arc(0, 0, R * 1.1, 0, TAU_VALUE);
+  g.fill();
+  g.restore();
 
-  if (rippleAlpha > 0.01) {
-    for (let j = 0; j < 3; j++) {
-      const phase = ((t / 1900 + j / 3) % 1 + 1) % 1;
+  g.save();
+  g.translate(cx, baseY);
+  g.scale(1, 0.2);
 
-      g.strokeStyle = rgba(c1, (1 - phase) * rippleAlpha);
-      g.lineWidth = 1.6;
+  const pool = g.createRadialGradient(0, 0, 0, 0, 0, R * 1.8);
+  pool.addColorStop(0, rgba(c2, 0.7));
+  pool.addColorStop(0.4, rgba(c1, 0.28));
+  pool.addColorStop(1, rgba(c1, 0));
+
+  g.fillStyle = pool;
+  g.beginPath();
+  g.arc(0, 0, R * 1.8, 0, TAU);
+  g.fill();
+  g.restore();
+
+  /* ---- حلقه‌های باریک و چرخان ---- */
+  g.lineWidth = 1;
+  g.strokeStyle = rgba(c0, 0.26);
+  g.beginPath();
+  g.arc(cx, cy, ringR, 0, TAU);
+  g.stroke();
+
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(rot * 1.8);
+  g.setLineDash([1.5, 6]);
+  g.strokeStyle = rgba(c2, 0.6);
+  g.lineWidth = 1.4;
+  g.beginPath();
+  g.arc(0, 0, ringR + 10, 0, TAU);
+  g.stroke();
+  g.setLineDash([]);
+  g.restore();
+
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(-rot * 1.1 + (busy ? t / 900 : 0));
+  g.strokeStyle = rgba(c1, 0.7);
+  g.lineWidth = 2;
+  g.lineCap = "round";
+  for (let k = 0; k < 3; k++) {
+    const a0 = (k * TAU) / 3;
+    g.beginPath();
+    g.arc(0, 0, ringR + 20, a0, a0 + 0.5);
+    g.stroke();
+  }
+  g.restore();
+  g.lineCap = "butt";
+
+  /* ---- بخش پشت مدارها (پشت کره) ---- */
+  for (let i = 0; i < ORBITS.length; i++) {
+    const o = ORBITS[i];
+    const color = i === 0 ? c1 : c2;
+
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(o.tilt);
+    g.lineWidth = 1;
+    g.strokeStyle = rgba(color, 0.3);
+    g.beginPath();
+    g.ellipse(0, 0, o.rx, o.ry, 0, Math.PI, TAU);
+    g.stroke();
+    g.restore();
+  }
+
+  /* ---- ذره‌های آرام اطراف ---- */
+  for (const p of PARTICLES) {
+    const a = p.angle + t * p.speed;
+    const r = p.radius * (1 + lvl * 0.04);
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r * 0.6;
+    const alpha = 0.22 + 0.2 * Math.sin(t * 0.002 + p.phase);
+
+    g.fillStyle = rgba(c0, alpha);
+    g.beginPath();
+    g.arc(x, y, p.size * (1 + lvl * 0.5), 0, TAU);
+    g.fill();
+  }
+
+  /* ---- نوارهای صوتی (فقط وقتی گوش می‌دیم) ---- */
+  if (freq && freq.length > 0 && st === "listening") {
+    g.lineCap = "round";
+    g.lineWidth = 2.2;
+
+    for (let i = 0; i < SPECTRUM_BARS; i++) {
+      const v =
+        freq[
+          Math.floor((i / SPECTRUM_BARS) * freq.length)
+        ] / 255;
+
+      const a = (i / SPECTRUM_BARS) * TAU - Math.PI / 2;
+      const r0 = ringR + 30;
+      const len = 3 + v * 16;
+
+      g.strokeStyle = rgba(c2, 0.35 + v * 0.5);
       g.beginPath();
-      g.arc(cx, cy, R + 10 + phase * 78, 0, TAU);
+      g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      g.lineTo(
+        cx + Math.cos(a) * (r0 + len),
+        cy + Math.sin(a) * (r0 + len)
+      );
       g.stroke();
     }
-  }
 
-  /* ---- مدارهای شیب‌دار با ذره‌ی نورانی ---- */
-
-  const orbitSpeed = busy ? 2.4 : 1;
-
-  for (let k = 0; k < 3; k++) {
-    const tilt = rot * (k % 2 ? -1.4 : 1.1) * orbitSpeed + k * 1.05;
-    const rx = 134 + lvl * 8;
-    const ry = 44 + k * 16 + lvl * 6;
-    const col = k === 2 ? GOLD : colors[k];
-
-    g.strokeStyle = rgba(col, k === 2 ? 0.3 : 0.15);
-    g.lineWidth = 1.1;
-    g.beginPath();
-    g.ellipse(cx, cy, rx, ry, tilt, 0, TAU);
-    g.stroke();
-
-    const a =
-      (t / (1100 + k * 380)) * (k % 2 ? -1 : 1) * orbitSpeed + k * 2;
-
-    const ex = rx * Math.cos(a);
-    const ey = ry * Math.sin(a);
-
-    const px = cx + ex * Math.cos(tilt) - ey * Math.sin(tilt);
-    const py = cy + ex * Math.sin(tilt) + ey * Math.cos(tilt);
-
-    const dotR = 3.4 + lvl * 2.2;
-
-    const dot = g.createRadialGradient(px, py, 0, px, py, dotR * 3);
-
-    dot.addColorStop(0, rgba(col, 0.95));
-    dot.addColorStop(0.35, rgba(col, 0.4));
-    dot.addColorStop(1, rgba(col, 0));
-
-    g.fillStyle = dot;
-    g.beginPath();
-    g.arc(px, py, dotR * 3, 0, TAU);
-    g.fill();
-
-    g.fillStyle = "rgba(255,255,255,0.95)";
-    g.beginPath();
-    g.arc(px, py, dotR * 0.5, 0, TAU);
-    g.fill();
-  }
-
-  /* ---- ذره‌های معلق ---- */
-
-  for (let i = 0; i < PARTICLES.length; i++) {
-    const p = PARTICLES[i];
-
-    const a = p.angle + t * p.speed * (1 + lvl * 3 + (busy ? 2 : 0));
-    const r = p.radius + Math.sin(t / 700 + p.phase) * 6 + lvl * 18;
-
-    const x = cx + Math.cos(a) * r;
-    const y = cy + Math.sin(a) * r * 0.92;
-
-    const tw = 0.5 + 0.5 * Math.sin(t / 500 + p.phase);
-    const col = mixColor(c0, c2, (i % 7) / 7);
-
-    g.fillStyle = rgba(col, 0.25 + tw * 0.5);
-    g.beginPath();
-    g.arc(x, y, p.size * (1 + lvl * 0.8), 0, TAU);
-    g.fill();
+    g.lineCap = "butt";
   }
 
   /* ---- کره‌ی شیشه‌ای ---- */
-
-  g.save();
-
-  g.shadowColor = rgba(c1, 0.5);
-  g.shadowBlur = 36;
-  g.shadowOffsetY = 18;
-
-  const base = g.createRadialGradient(
-    cx - R * 0.32,
-    cy - R * 0.38,
-    R * 0.08,
+  const body = g.createRadialGradient(
+    cx - R * 0.35,
+    cy - R * 0.4,
+    R * 0.1,
     cx,
     cy,
-    R * 1.08
+    R
   );
+  body.addColorStop(0, "rgba(150,130,255,0.95)");
+  body.addColorStop(0.45, "rgba(78,56,190,0.93)");
+  body.addColorStop(1, "rgba(24,16,70,0.97)");
 
-  base.addColorStop(0, "rgba(255,255,255,1)");
-  base.addColorStop(0.3, rgba(mixColor([255, 255, 255], c0, 0.4), 1));
-  base.addColorStop(0.65, rgba(c1, 1));
-  base.addColorStop(1, rgba(mixColor(c2, [34, 12, 110], 0.55), 1));
-
-  g.fillStyle = base;
+  g.fillStyle = body;
   g.beginPath();
   g.arc(cx, cy, R, 0, TAU);
   g.fill();
-
-  g.restore();
-
-  /* ---- مایع رنگی داخل کره ---- */
 
   g.save();
   g.beginPath();
   g.arc(cx, cy, R, 0, TAU);
   g.clip();
 
-  for (let k = 0; k < 3; k++) {
-    const ang = (t / 1300) * (k % 2 ? -1 : 1) * (busy ? 2 : 1) + k * 2.1;
-    const dist = R * (0.32 + lvl * 0.28);
-
-    const bx = cx + Math.cos(ang) * dist;
-    const by = cy + Math.sin(ang) * dist;
-    const rad = R * (0.8 + lvl * 0.3);
-
-    const grad = g.createRadialGradient(bx, by, 0, bx, by, rad);
-
-    grad.addColorStop(0, rgba(colors[(k + 1) % 3], 0.8));
-    grad.addColorStop(1, rgba(colors[(k + 1) % 3], 0));
-
-    g.fillStyle = grad;
-    g.fillRect(cx - R, cy - R, R * 2, R * 2);
-  }
-
-  const glass = g.createRadialGradient(
+  const liquid = g.createRadialGradient(
     cx,
-    cy + R * 0.95,
+    cy + R * 0.35,
     0,
     cx,
-    cy + R * 0.95,
+    cy + R * 0.35,
     R * 1.1
   );
-
-  glass.addColorStop(0, "rgba(255,255,255,0.55)");
-  glass.addColorStop(1, "rgba(255,255,255,0)");
-
-  g.fillStyle = glass;
+  liquid.addColorStop(0, rgba(c1, 0.55));
+  liquid.addColorStop(1, rgba(c1, 0));
+  g.fillStyle = liquid;
   g.fillRect(cx - R, cy - R, R * 2, R * 2);
 
-  g.restore();
-
-  /* ---- درخشش شیشه‌ای ---- */
-
-  g.save();
-  g.translate(cx - R * 0.3, cy - R * 0.46);
-  g.rotate(-0.55);
-  g.scale(1, 0.52);
-
-  const spec = g.createRadialGradient(0, 0, 0, 0, 0, R * 0.5);
-
-  spec.addColorStop(0, "rgba(255,255,255,0.9)");
+  const spec = g.createRadialGradient(
+    cx - R * 0.42,
+    cy - R * 0.5,
+    0,
+    cx - R * 0.42,
+    cy - R * 0.5,
+    R * 0.7
+  );
+  spec.addColorStop(0, "rgba(255,255,255,0.55)");
   spec.addColorStop(1, "rgba(255,255,255,0)");
-
   g.fillStyle = spec;
-  g.beginPath();
-  g.arc(0, 0, R * 0.5, 0, TAU);
-  g.fill();
+  g.fillRect(cx - R, cy - R, R * 2, R * 2);
   g.restore();
 
-  const rim = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
-
-  rim.addColorStop(0, "rgba(255,255,255,0.95)");
-  rim.addColorStop(0.5, "rgba(255,255,255,0.12)");
-  rim.addColorStop(1, "rgba(255,255,255,0.5)");
-
-  g.strokeStyle = rim;
-  g.lineWidth = 1.6;
+  g.strokeStyle = "rgba(255,255,255,0.5)";
+  g.lineWidth = 1.2;
   g.beginPath();
-  g.arc(cx, cy, R - 0.8, 0, TAU);
+  g.arc(cx, cy, R - 0.6, 0, TAU);
   g.stroke();
 
-  /* ---- نوارهای صوتی دور کره ---- */
+  /* ---- حرف M در مرکز ---- */
+  g.save();
+  g.shadowColor = rgba(c1, 0.9);
+  g.shadowBlur = 16;
+  g.fillStyle = "rgba(255,255,255,0.95)";
+  g.font = `500 ${Math.round(R * 0.9)}px "Inter", "Helvetica Neue", Arial, sans-serif`;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText("M", cx, cy + 2);
+  g.restore();
 
-  const half = BAR_COUNT / 2;
+  /* ---- بخش جلوی مدارها و نقطه‌ها (روی کره) ---- */
+  for (let i = 0; i < ORBITS.length; i++) {
+    const o = ORBITS[i];
+    const color = i === 0 ? c1 : c2;
+    const a = o.phase + t * o.speed;
 
-  g.lineCap = "round";
-  g.lineWidth = 3;
+    const px = Math.cos(a) * o.rx;
+    const py = Math.sin(a) * o.ry;
+    const ca = Math.cos(o.tilt);
+    const sa = Math.sin(o.tilt);
 
-  for (let i = 0; i < BAR_COUNT; i++) {
-    const j = i < half ? i : BAR_COUNT - 1 - i;
-
-    let a: number;
-
-    if (freq && freq.length > 0) {
-      const bin = 2 + Math.floor((j / half) * 38);
-      const v = (freq[bin] || 0) / 255;
-
-      a = Math.min(1, Math.pow(v, 1.4) * 1.5) * 0.8 + lvl * 0.2;
-    } else if (busy) {
-      a = 0.16 + 0.12 * Math.sin(i * 0.5 - t / 180);
-    } else if (st === "speaking") {
-      const w =
-        0.5 +
-        0.5 * Math.sin(j * 0.8 + t / 130) * Math.sin(j * 0.35 - t / 260);
-
-      a = lvl * (0.35 + 0.65 * w) + 0.04;
-    } else {
-      a = 0.06 + 0.03 * Math.sin(i * 0.4 + t / 400);
-    }
-
-    a = clamp(a, 0, 1);
-
-    const len = 3 + a * 42;
-    const ang = (i / BAR_COUNT) * TAU + rot - Math.PI / 2;
-
-    const x0 = cx + Math.cos(ang) * ringR;
-    const y0 = cy + Math.sin(ang) * ringR;
-    const x1 = cx + Math.cos(ang) * (ringR + len);
-    const y1 = cy + Math.sin(ang) * (ringR + len);
-
-    const pos = (i / BAR_COUNT) * 3;
-    const k = Math.floor(pos) % 3;
-
-    const col = mixColor(
-      colors[k],
-      colors[(k + 1) % 3],
-      pos - Math.floor(pos)
-    );
-
-    g.strokeStyle = rgba(col, 0.5 + a * 0.5);
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(o.tilt);
+    g.lineWidth = 1;
+    g.strokeStyle = rgba(color, 0.42);
     g.beginPath();
-    g.moveTo(x0, y0);
-    g.lineTo(x1, y1);
+    g.ellipse(0, 0, o.rx, o.ry, 0, 0, Math.PI);
     g.stroke();
+    g.restore();
+
+    if (py > 0) {
+      drawDot(g, cx + px * ca - py * sa, cy + px * sa + py * ca, color, 2.2);
+    }
   }
 
-  /* ---- حلقه‌ی باریک و کمان چرخان ---- */
+  for (let i = 0; i < ORBITS.length; i++) {
+    const o = ORBITS[i];
+    const color = i === 0 ? c1 : c2;
+    const a = o.phase + t * o.speed;
 
-  g.lineWidth = 1.2;
-  g.strokeStyle = rgba(c1, 0.2);
-  g.beginPath();
-  g.arc(cx, cy, ringR - 9, 0, TAU);
-  g.stroke();
+    const px = Math.cos(a) * o.rx;
+    const py = Math.sin(a) * o.ry;
 
-  if (busy) {
-    g.lineWidth = 3;
-    g.strokeStyle = rgba(c2, 0.95);
-    g.beginPath();
-    g.arc(cx, cy, ringR - 9, t / 280, t / 280 + 1.3);
-    g.stroke();
+    if (py <= 0) {
+      const ca = Math.cos(o.tilt);
+      const sa = Math.sin(o.tilt);
+      drawDot(g, cx + px * ca - py * sa, cy + px * sa + py * ca, color, 2.2);
+    }
   }
 }
 
@@ -2075,15 +2080,9 @@ export default function LiveVoice({
       aria-label="مکالمه‌ی صوتی زنده"
     >
       <div className="lv-bg" aria-hidden="true">
-        <span className="lv-blob lv-b1" />
-        <span className="lv-blob lv-b2" />
-        <span className="lv-blob lv-b3" />
-
-        <i className="lv-spark s1">✦</i>
-        <i className="lv-spark s2">✦</i>
-        <i className="lv-spark s3">✦</i>
-        <i className="lv-spark s4">✦</i>
-        <i className="lv-spark s5">✦</i>
+        <span className="lv-aura a1" />
+        <span className="lv-aura a2" />
+        <span className="lv-aura a3" />
       </div>
 
       <header className="lv-top">
@@ -2204,9 +2203,11 @@ export default function LiveVoice({
 
       <style jsx global>{`
         .lv-root {
-          --c1: #7852f5;
-          --c2: #ff78c4;
-          --c3: #ffcc8c;
+          --ink: #1b1740;
+          --muted: rgba(27, 23, 64, 0.6);
+          --violet: #6d4cff;
+          --blue: #3e7bff;
+          --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
           position: fixed;
           inset: 0;
           z-index: 9999;
@@ -2219,70 +2220,37 @@ export default function LiveVoice({
           justify-content: space-between;
           direction: rtl;
           text-align: center;
-          color: #1d1a3d;
+          color: var(--ink);
           overflow: hidden;
-          font-family: Vazirmatn, system-ui, -apple-system, "Segoe UI",
-            Roboto, "Noto Sans Arabic UI", "Noto Sans Arabic", Tahoma,
-            sans-serif;
+          font-family: Vazirmatn, Tahoma, "Segoe UI", Arial, sans-serif;
           -webkit-font-smoothing: antialiased;
-          padding: calc(env(safe-area-inset-top, 0px) + 14px) 18px
-            calc(env(safe-area-inset-bottom, 0px) + 18px);
-          background:
-            radial-gradient(
-              120% 60% at 50% -10%,
-              rgba(255, 255, 255, 0.9),
-              transparent 60%
-            ),
-            radial-gradient(
-              90% 60% at 100% 100%,
-              rgba(255, 170, 220, 0.62),
-              transparent 62%
-            ),
-            radial-gradient(
-              90% 60% at 0% 90%,
-              rgba(150, 200, 255, 0.68),
-              transparent 62%
-            ),
-            linear-gradient(165deg, #dccfff 0%, #d2e2ff 48%, #f1deff 100%);
-          animation: lvReveal 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-        }
-
-        .lv-root.st-listening {
-          --c1: #7052f5;
-          --c2: #28b0ff;
-          --c3: #80e8ff;
-        }
-
-        .lv-root.st-thinking,
-        .lv-root.st-connecting {
-          --c1: #7852f5;
-          --c2: #ff78c4;
-          --c3: #ffcc8c;
-        }
-
-        .lv-root.st-speaking {
-          --c1: #ff70be;
-          --c2: #8c5eff;
-          --c3: #ffc882;
-        }
-
-        .lv-root.st-error {
-          --c1: #ff5d7a;
-          --c2: #be54aa;
-          --c3: #8260dc;
+          padding: calc(env(safe-area-inset-top, 0px) + 16px) 20px
+            calc(env(safe-area-inset-bottom, 0px) + 22px);
+          background: linear-gradient(
+            180deg,
+            #dcd6ff 0%,
+            #d3e2ff 34%,
+            #e6ddff 66%,
+            #f3deef 100%
+          );
+          transition: opacity 0.35s ease, transform 0.35s var(--ease);
         }
 
         .lv-root.closing {
-          pointer-events: none;
-          animation: lvHide 0.42s cubic-bezier(0.5, 0, 0.8, 0.4) forwards;
+          opacity: 0;
+          transform: scale(0.985);
         }
 
         .lv-root button {
           font: inherit;
+          color: inherit;
+          cursor: pointer;
           -webkit-tap-highlight-color: transparent;
         }
 
-        /* ---------- Background ---------- */
+        .lv-root button:disabled { cursor: default; }
+
+        /* ---------- پس‌زمینه: حباب‌های نرم بدون فیلتر ---------- */
 
         .lv-bg {
           position: absolute;
@@ -2291,191 +2259,109 @@ export default function LiveVoice({
           pointer-events: none;
         }
 
-        .lv-bg::after {
-          content: "";
-          position: absolute;
-          inset: 0;
-          background-image: radial-gradient(
-            rgba(106, 77, 240, 0.2) 1px,
-            transparent 1.6px
-          );
-          background-size: 22px 22px;
-          -webkit-mask-image: radial-gradient(
-            70% 55% at 50% 40%,
-            #000,
-            transparent 78%
-          );
-          mask-image: radial-gradient(
-            70% 55% at 50% 40%,
-            #000,
-            transparent 78%
-          );
-        }
-
-        @property --c1 {
-          syntax: "<color>";
-          inherits: true;
-          initial-value: #7852f5;
-        }
-
-        @property --c2 {
-          syntax: "<color>";
-          inherits: true;
-          initial-value: #ff78c4;
-        }
-
-        @property --c3 {
-          syntax: "<color>";
-          inherits: true;
-          initial-value: #ffcc8c;
-        }
-
-        .lv-root {
-          transition:
-            --c1 1.2s ease,
-            --c2 1.2s ease,
-            --c3 1.2s ease;
-        }
-
-        .lv-blob {
+        .lv-aura {
           position: absolute;
           border-radius: 50%;
-          opacity: 0.6;
           will-change: transform;
+          animation: lv-drift 26s ease-in-out infinite alternate;
         }
 
-        .lv-b1 {
-          width: 520px;
-          height: 520px;
-          left: -230px;
-          top: -2%;
-          background: radial-gradient(closest-side, var(--c1), transparent);
-          animation: lvDriftA 14s ease-in-out infinite alternate;
+        .lv-aura.a1 {
+          top: -24vmax;
+          left: -20vmax;
+          width: 72vmax;
+          height: 72vmax;
+          background: radial-gradient(circle, rgba(139, 108, 255, 0.42) 0%, rgba(139, 108, 255, 0) 66%);
         }
 
-        .lv-b2 {
-          width: 500px;
-          height: 500px;
-          right: -230px;
-          top: 36%;
-          background: radial-gradient(closest-side, var(--c2), transparent);
-          animation: lvDriftB 17s ease-in-out infinite alternate;
+        .lv-aura.a2 {
+          right: -18vmax;
+          bottom: -22vmax;
+          width: 64vmax;
+          height: 64vmax;
+          background: radial-gradient(circle, rgba(62, 123, 255, 0.36) 0%, rgba(62, 123, 255, 0) 66%);
+          animation-duration: 32s;
+          animation-delay: -9s;
         }
 
-        .lv-b3 {
-          width: 420px;
-          height: 420px;
-          left: 6%;
-          bottom: -200px;
-          opacity: 0.55;
-          background: radial-gradient(closest-side, var(--c3), transparent);
-          animation: lvDriftA 20s ease-in-out infinite alternate-reverse;
+        .lv-aura.a3 {
+          top: 26%;
+          left: 50%;
+          width: 48vmax;
+          height: 48vmax;
+          margin-left: -24vmax;
+          background: radial-gradient(circle, rgba(255, 255, 255, 0.7) 0%, rgba(255, 255, 255, 0) 66%);
+          opacity: 0.5;
+          animation-duration: 38s;
+          animation-delay: -15s;
         }
 
-        .lv-spark {
-          position: absolute;
-          font-style: normal;
-          color: #fff;
-          text-shadow: 0 0 12px rgba(120, 82, 245, 0.8);
-          animation: lvTwinkle 3.4s ease-in-out infinite;
+        @keyframes lv-drift {
+          from { transform: translate3d(0, 0, 0) scale(1); }
+          to { transform: translate3d(3vmax, 2vmax, 0) scale(1.06); }
         }
 
-        .lv-spark.s1 {
-          top: 14%;
-          right: 12%;
-          font-size: 16px;
-        }
-
-        .lv-spark.s2 {
-          top: 24%;
-          left: 9%;
-          font-size: 11px;
-          animation-delay: 0.8s;
-        }
-
-        .lv-spark.s3 {
-          top: 46%;
-          right: 6%;
-          font-size: 10px;
-          animation-delay: 1.6s;
-        }
-
-        .lv-spark.s4 {
-          top: 58%;
-          left: 14%;
-          font-size: 14px;
-          animation-delay: 2.2s;
-        }
-
-        .lv-spark.s5 {
-          top: 9%;
-          left: 38%;
-          font-size: 9px;
-          animation-delay: 1.1s;
-        }
-
-        /* ---------- Top ---------- */
+        /* ---------- بالا ---------- */
 
         .lv-top {
           position: relative;
-          z-index: 2;
+          z-index: 1;
           width: 100%;
-          max-width: 560px;
-          display: grid;
-          grid-template-columns: 1fr auto 1fr;
+          max-width: 520px;
+          display: flex;
           align-items: center;
-          animation: lvFadeDown 0.7s ease 0.35s both;
+          justify-content: space-between;
         }
 
         .lv-badge {
-          justify-self: start;
           display: inline-flex;
           align-items: center;
           gap: 8px;
-          padding: 7px 14px;
+          height: 32px;
+          padding: 0 13px;
+          border: 1px solid #fff;
           border-radius: 999px;
-          font-size: 12.5px;
-          font-weight: 700;
-          color: #2a1f7a;
           background: rgba(255, 255, 255, 0.72);
-          border: 1px solid rgba(255, 255, 255, 0.95);
-          box-shadow: 0 6px 18px rgba(86, 66, 200, 0.16);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
+          box-shadow: 0 6px 18px rgba(70, 55, 190, 0.1);
+          color: var(--ink);
+          font-size: 13px;
+          font-weight: 600;
         }
 
         .lv-dot {
-          width: 8px;
-          height: 8px;
+          width: 7px;
+          height: 7px;
           border-radius: 50%;
-          background: #ff3d73;
-          animation: lvPulseDot 1.6s ease-out infinite;
+          background: var(--violet);
+          animation: lv-live 1.8s ease-out infinite;
+        }
+
+        @keyframes lv-live {
+          0% { box-shadow: 0 0 0 0 rgba(109, 76, 255, 0.45); }
+          100% { box-shadow: 0 0 0 8px rgba(109, 76, 255, 0); }
         }
 
         .lv-brand {
-          font-size: 12px;
-          font-weight: 800;
-          letter-spacing: 5px;
-          color: #2a1f7a;
+          color: var(--ink);
+          font-size: 13px;
+          font-weight: 700;
+          letter-spacing: 0.32em;
           opacity: 0.85;
         }
 
         .lv-time {
-          justify-self: end;
+          min-width: 48px;
+          color: var(--muted);
           font-size: 13px;
-          font-weight: 700;
-          color: #2a1f7a;
-          opacity: 0.75;
           font-variant-numeric: tabular-nums;
-          font-family: Vazirmatn, system-ui, -apple-system, "Segoe UI",
-            Roboto, sans-serif;
+          text-align: end;
         }
 
-        /* ---------- Stage ---------- */
+        /* ---------- وسط ---------- */
 
         .lv-stage {
           position: relative;
-          z-index: 2;
+          z-index: 1;
           flex: 1;
           min-height: 0;
           width: 100%;
@@ -2484,181 +2370,141 @@ export default function LiveVoice({
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 6px;
+          gap: 12px;
+          animation: lv-enter 0.8s var(--ease) both;
         }
 
         .lv-orb {
           position: relative;
-          width: min(78vw, 320px);
-          aspect-ratio: 1;
+          width: min(340px, 84vw);
+          aspect-ratio: 1 / 1;
           padding: 0;
           border: 0;
-          border-radius: 50%;
           background: transparent;
-          cursor: pointer;
-          flex-shrink: 0;
-          animation: lvOrbIn 1.1s cubic-bezier(0.2, 0.9, 0.2, 1) 0.25s both;
-        }
-
-        .lv-orb:disabled {
-          cursor: default;
-          opacity: 0.6;
         }
 
         .lv-orb canvas {
+          display: block;
           width: 100%;
           height: 100%;
-          display: block;
         }
 
         .lv-status {
-          margin-top: -6px;
-          font-size: 23px;
-          font-weight: 800;
-          line-height: 1.5;
-          background: linear-gradient(
-            90deg,
-            #4a35d0,
-            #b43fe0 55%,
-            #1f9bff
-          );
-          -webkit-background-clip: text;
-          background-clip: text;
-          -webkit-text-fill-color: transparent;
-          color: transparent;
-          animation: lvTextIn 0.5s ease both;
+          color: var(--ink);
+          font-size: 18px;
+          font-weight: 700;
+          animation: lv-text 0.5s var(--ease) both;
         }
 
         .lv-hint {
-          min-height: 20px;
+          min-height: 1.6em;
+          color: var(--muted);
           font-size: 14px;
-          font-weight: 500;
-          color: rgba(29, 26, 61, 0.68);
-          animation: lvTextIn 0.6s ease both;
+          animation: lv-text 0.6s var(--ease) both;
         }
+
+        /* ---------- کپشن‌ها ---------- */
 
         .lv-captions {
           width: 100%;
-          flex: 0 1 auto;
-          min-height: 0;
-          max-height: 36vh;
-          margin-top: 8px;
-          padding: 4px 2px;
+          max-height: 24vh;
           overflow-y: auto;
           display: flex;
           flex-direction: column;
-          gap: 8px;
+          gap: 10px;
+          padding: 4px 2px;
           scrollbar-width: none;
         }
 
-        .lv-captions::-webkit-scrollbar {
-          display: none;
-        }
+        .lv-captions::-webkit-scrollbar { display: none; }
 
         .lv-card {
-          position: relative;
-          padding: 10px 14px 12px;
-          border-radius: 18px;
+          padding: 12px 16px;
+          border: 1px solid #fff;
+          border-radius: 22px;
+          background: rgba(255, 255, 255, 0.72);
+          box-shadow: 0 10px 26px rgba(70, 55, 190, 0.08);
           text-align: start;
-          background: rgba(255, 255, 255, 0.82);
-          border: 1px solid rgba(255, 255, 255, 0.95);
-          box-shadow: 0 8px 22px rgba(86, 66, 200, 0.14);
-          backdrop-filter: blur(14px);
-          -webkit-backdrop-filter: blur(14px);
-          animation: lvTextIn 0.4s ease both;
+          animation: lv-text 0.45s var(--ease) both;
         }
 
         .lv-card-user {
-          border-inline-start: 4px solid #28b0ff;
+          align-self: flex-start;
+          max-width: 86%;
+          background: rgba(255, 255, 255, 0.6);
         }
 
         .lv-card-ai {
-          border-inline-start: 4px solid #8c5eff;
+          align-self: stretch;
+          background: rgba(255, 255, 255, 0.86);
         }
 
         .lv-who {
-          display: inline-block;
+          display: block;
           margin-bottom: 4px;
-          padding: 2px 9px;
-          border-radius: 999px;
-          font-size: 11.5px;
-          font-weight: 800;
-        }
-
-        .lv-card-user .lv-who {
-          color: #0c78c4;
-          background: rgba(40, 176, 255, 0.15);
-        }
-
-        .lv-card-ai .lv-who {
-          color: #5334d6;
-          background: rgba(120, 82, 245, 0.13);
+          color: #4a36d6;
+          font-size: 12px;
+          font-weight: 700;
         }
 
         .lv-card p {
           margin: 0;
-          font-size: 16px;
-          font-weight: 500;
-          line-height: 1.85;
-          color: #1d1a3d;
-          text-align: start;
+          color: var(--ink);
+          font-size: 15px;
+          line-height: 1.9;
         }
 
+        /* ---------- خطا ---------- */
+
         .lv-error {
-          max-width: 360px;
-          padding: 0 8px;
-          animation: lvTextIn 0.5s ease both;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 12px;
         }
 
         .lv-error p {
-          margin: 0 0 14px;
-          font-size: 14.5px;
-          font-weight: 500;
-          line-height: 1.9;
-          color: #3a2a6a;
+          margin: 0;
+          color: #b4371f;
+          font-size: 15px;
         }
 
         .lv-retry {
-          padding: 11px 26px;
-          border-radius: 999px;
+          height: 42px;
+          padding: 0 22px;
           border: 0;
-          background: linear-gradient(145deg, #7852f5, #4a35d0);
+          border-radius: 14px;
+          background: linear-gradient(135deg, #6d4cff, #3e7bff);
           color: #fff;
-          font-size: 14px;
-          font-weight: 700;
-          cursor: pointer;
-          box-shadow: 0 8px 22px rgba(86, 66, 200, 0.4);
+          font-weight: 600;
+          box-shadow: 0 10px 22px rgba(109, 76, 255, 0.3);
         }
-
-        /* ---------- Notice ---------- */
 
         .lv-notice {
-          position: relative;
-          z-index: 3;
-          max-width: 92%;
-          margin-bottom: 12px;
-          padding: 9px 16px;
-          border-radius: 14px;
+          position: absolute;
+          top: calc(env(safe-area-inset-top, 0px) + 70px);
+          left: 50%;
+          z-index: 2;
+          transform: translateX(-50%);
+          padding: 8px 14px;
+          border: 1px solid #fff;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.92);
+          box-shadow: 0 8px 20px rgba(70, 55, 190, 0.12);
+          color: var(--ink);
           font-size: 13px;
-          font-weight: 600;
-          line-height: 1.7;
-          color: #b4234f;
-          background: rgba(255, 255, 255, 0.9);
-          border: 1px solid rgba(255, 93, 122, 0.35);
-          box-shadow: 0 8px 22px rgba(255, 93, 122, 0.18);
-          animation: lvTextIn 0.35s ease both;
+          white-space: nowrap;
         }
 
-        /* ---------- Controls ---------- */
+        /* ---------- کنترل‌ها ---------- */
 
         .lv-controls {
           position: relative;
-          z-index: 2;
+          z-index: 1;
           display: flex;
-          align-items: flex-end;
+          align-items: flex-start;
           justify-content: center;
           gap: 26px;
-          animation: lvFadeUp 0.7s ease 0.5s both;
         }
 
         .lv-ctl {
@@ -2666,201 +2512,61 @@ export default function LiveVoice({
           flex-direction: column;
           align-items: center;
           gap: 8px;
-          min-width: 64px;
-          font-size: 12px;
-          font-weight: 600;
-          color: rgba(29, 26, 61, 0.7);
+          color: var(--muted);
+          font-size: 12.5px;
         }
 
         .lv-btn {
-          width: 56px;
-          height: 56px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
+          width: 62px;
+          height: 62px;
+          display: grid;
+          place-items: center;
+          padding: 0;
+          border: 1px solid #fff;
           border-radius: 50%;
-          border: 1px solid rgba(255, 255, 255, 0.95);
           background: rgba(255, 255, 255, 0.78);
-          color: #4a35d0;
-          cursor: pointer;
-          box-shadow:
-            0 8px 22px rgba(86, 66, 200, 0.18),
-            inset 0 1px 0 rgba(255, 255, 255, 0.9);
-          backdrop-filter: blur(14px);
-          -webkit-backdrop-filter: blur(14px);
-          transition:
-            transform 0.2s ease,
-            background 0.25s ease,
-            color 0.25s ease;
+          color: var(--ink);
+          box-shadow: 0 12px 28px rgba(70, 55, 190, 0.14), inset 0 1px 0 #fff;
+          transition: transform 0.2s var(--ease), background 0.25s ease, color 0.25s ease;
         }
+
+        .lv-btn:active { transform: scale(0.94); }
 
         .lv-btn svg {
           width: 24px;
           height: 24px;
         }
 
-        .lv-btn:active {
-          transform: scale(0.92);
-        }
-
-        .lv-btn:disabled {
-          opacity: 0.4;
-          cursor: default;
-        }
-
-        .lv-mute.on {
-          background: #2a1f7a;
+        .lv-btn.on {
+          background: var(--ink);
           color: #fff;
         }
 
         .lv-end {
-          width: 68px;
-          height: 68px;
+          border-color: transparent;
+          background: linear-gradient(135deg, #ff5d7a, #e0457b);
           color: #fff;
-          border-color: rgba(255, 255, 255, 0.6);
-          background: linear-gradient(145deg, #ff6b9a, #e0245e);
-          box-shadow: 0 10px 28px rgba(255, 60, 110, 0.45);
+          box-shadow: 0 14px 30px rgba(224, 69, 123, 0.3);
         }
 
-        .lv-end svg {
-          width: 28px;
-          height: 28px;
+        /* ---------- حرکت ---------- */
+
+        @keyframes lv-enter {
+          from { opacity: 0; transform: scale(0.97); }
+          to { opacity: 1; transform: none; }
         }
 
-        /* ---------- Keyframes ---------- */
-
-        @keyframes lvReveal {
-          from {
-            clip-path: circle(0% at 50% calc(100% - 56px));
-            opacity: 0.4;
-          }
-          to {
-            clip-path: circle(150% at 50% calc(100% - 56px));
-            opacity: 1;
-          }
-        }
-
-        @keyframes lvHide {
-          from {
-            clip-path: circle(150% at 50% calc(100% - 56px));
-            opacity: 1;
-          }
-          to {
-            clip-path: circle(0% at 50% calc(100% - 56px));
-            opacity: 0;
-          }
-        }
-
-        @keyframes lvOrbIn {
-          from {
-            opacity: 0;
-            transform: scale(0.25);
-            filter: blur(14px);
-          }
-          to {
-            opacity: 1;
-            transform: scale(1);
-            filter: blur(0);
-          }
-        }
-
-        @keyframes lvDriftA {
-          from {
-            transform: translate3d(0, 0, 0) scale(1);
-          }
-          to {
-            transform: translate3d(70px, 50px, 0) scale(1.15);
-          }
-        }
-
-        @keyframes lvDriftB {
-          from {
-            transform: translate3d(0, 0, 0) scale(1.1);
-          }
-          to {
-            transform: translate3d(-60px, -70px, 0) scale(0.95);
-          }
-        }
-
-        @keyframes lvPulseDot {
-          0% {
-            box-shadow: 0 0 0 0 rgba(255, 61, 115, 0.6);
-          }
-          100% {
-            box-shadow: 0 0 0 10px rgba(255, 61, 115, 0);
-          }
-        }
-
-        @keyframes lvTwinkle {
-          0%,
-          100% {
-            opacity: 0.25;
-            transform: scale(0.8) rotate(0deg);
-          }
-          50% {
-            opacity: 1;
-            transform: scale(1.2) rotate(20deg);
-          }
-        }
-
-        @keyframes lvTextIn {
-          from {
-            opacity: 0;
-            transform: translateY(8px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @keyframes lvFadeDown {
-          from {
-            opacity: 0;
-            transform: translateY(-12px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @keyframes lvFadeUp {
-          from {
-            opacity: 0;
-            transform: translateY(16px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
-        }
-
-        @media (max-height: 700px) {
-          .lv-orb {
-            width: min(62vw, 250px);
-          }
-
-          .lv-captions {
-            max-height: 22vh;
-          }
-
-          .lv-btn {
-            width: 50px;
-            height: 50px;
-          }
-
-          .lv-end {
-            width: 60px;
-            height: 60px;
-          }
+        @keyframes lv-text {
+          from { opacity: 0; transform: translateY(4px); }
+          to { opacity: 1; transform: none; }
         }
 
         @media (prefers-reduced-motion: reduce) {
-          .lv-blob,
-          .lv-dot,
-          .lv-spark {
-            animation: none;
+          .lv-root *,
+          .lv-root *::before,
+          .lv-root *::after {
+            animation: none !important;
+            transition: none !important;
           }
         }
       `}</style>
