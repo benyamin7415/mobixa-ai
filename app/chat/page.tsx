@@ -889,6 +889,13 @@ function MessageContentInner({
   };
 
   const pushCode = () => {
+    if (!codeBuffer.join("\n").trim()) {
+      codeBuffer = [];
+      codeLanguage = "";
+      insideCode = false;
+      return;
+    }
+
     output.push(
       <CodeBlock
         key={`code-${output.length}`}
@@ -1164,6 +1171,30 @@ function formatHistoryDate(timestamp: number): string {
   } catch {
     return "";
   }
+}
+
+function MicIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <rect
+        x="9"
+        y="3"
+        width="6"
+        height="11"
+        rx="3"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+      />
+      <path
+        d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
 }
 
 function PlusIcon() {
@@ -1655,6 +1686,94 @@ export default function ChatPage() {
       imageInputRef.current.value = "";
     }
   }
+
+  /*
+    تشخیص صحبت (دیکته‌کردن پیام)
+  */
+  const [listening, setListening] =
+    useState(false);
+
+  const recognitionRef = useRef<any>(null);
+
+  const micBaseRef = useRef("");
+
+  function stopListening() {
+    recognitionRef.current?.stop();
+    recognitionRef.current = null;
+    setListening(false);
+  }
+
+  function toggleMic() {
+    if (listening) {
+      stopListening();
+      return;
+    }
+
+    const w = window as any;
+
+    const SpeechCtor =
+      w.SpeechRecognition ||
+      w.webkitSpeechRecognition;
+
+    if (!SpeechCtor) {
+      window.alert(
+        "این مرورگر تشخیص صدا رو پشتیبانی نمی‌کنه. از Safari یا Chrome استفاده کن."
+      );
+
+      return;
+    }
+
+    const recognition = new SpeechCtor();
+
+    recognition.lang =
+      navigator.language || "fa-IR";
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    micBaseRef.current = input.trim()
+      ? `${input.trimEnd()} `
+      : "";
+
+    recognition.onresult = (event: any) => {
+      let text = "";
+
+      for (
+        let i = 0;
+        i < event.results.length;
+        i += 1
+      ) {
+        text += event.results[i][0].transcript;
+      }
+
+      setInput(micBaseRef.current + text);
+    };
+
+    recognition.onerror = () => {
+      recognitionRef.current = null;
+      setListening(false);
+    };
+
+    recognition.onend = () => {
+      recognitionRef.current = null;
+      setListening(false);
+    };
+
+    recognitionRef.current = recognition;
+
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      recognitionRef.current = null;
+      setListening(false);
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+    };
+  }, []);
 
   function stopGeneration() {
     abortControllerRef.current?.abort();
@@ -2507,6 +2626,22 @@ export default function ChatPage() {
               </span>
             </button>
 
+            <button
+              type="button"
+              className={`upload mic${
+                listening ? " is-on" : ""
+              }`}
+              onClick={toggleMic}
+              disabled={loading}
+              aria-label={
+                listening
+                  ? "توقف تشخیص صدا"
+                  : "ارسال با صدا"
+              }
+            >
+              <MicIcon />
+            </button>
+
             <textarea
               ref={textareaRef}
               value={input}
@@ -2556,6 +2691,7 @@ export default function ChatPage() {
                 if (loading) {
                   stopGeneration();
                 } else {
+                  stopListening();
                   void sendMessage();
                 }
               }}
@@ -2991,6 +3127,12 @@ export default function ChatPage() {
 
         .mobixa .message-table tr:last-child td { border-bottom: 0; }
 
+        .mobixa .message-table th,
+        .mobixa .message-table td {
+          min-width: 120px;
+          white-space: normal;
+        }
+
         .mobixa .message-list-item {
           display: flex;
           align-items: flex-start;
@@ -3396,6 +3538,19 @@ export default function ChatPage() {
         .mobixa .hist-empty b {
           color: var(--ink);
           font-weight: 700;
+        }
+
+        /* ---------- mic ---------- */
+
+        .mobixa .upload.is-on {
+          background: linear-gradient(135deg, #6d4cff, #3e7bff);
+          color: #fff;
+          animation: cx-pulse 1.4s ease-in-out infinite;
+        }
+
+        @keyframes cx-pulse {
+          0%, 100% { box-shadow: 0 0 0 0 rgba(109, 76, 255, 0.35); }
+          50% { box-shadow: 0 0 0 8px rgba(109, 76, 255, 0); }
         }
 
         /* ---------- motion ---------- */
