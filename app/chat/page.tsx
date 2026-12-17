@@ -3228,6 +3228,8 @@ export default function ChatPage() {
         }
 
         .mobixa .composer textarea::placeholder { color: rgba(27, 23, 64, 0.4); }
+        .mobixa .composer textarea:placeholder-shown { caret-color: transparent; }
+        .mobixa .composer textarea:focus { caret-color: var(--violet); }
         .mobixa .composer textarea:disabled { opacity: 0.6; }
 
         .mobixa .send {
